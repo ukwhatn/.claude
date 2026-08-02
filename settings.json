@@ -217,10 +217,7 @@
   },
   "enabledPlugins": {
     "document-skills@anthropic-agent-skills": true,
-    "chrome-devtools-mcp@chrome-devtools-plugins": true,
-    "example@example-plugins": true,
-    "example-dev@example-plugins": true,
-    "example-ops@example-plugins": true
+    "chrome-devtools-mcp@chrome-devtools-plugins": true
   },
   "extraKnownMarketplaces": {
     "chrome-devtools-plugins": {
@@ -229,12 +226,6 @@
         "repo": "ChromeDevTools/chrome-devtools-mcp"
       },
       "autoUpdate": true
-    },
-    "example-plugins": {
-      "source": {
-        "source": "git",
-        "url": "git@github.com:<org>/<repo>"
-      }
     }
   },
   "outputStyle": "ukwhatn-style",
