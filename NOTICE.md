@@ -135,7 +135,7 @@ SOFTWARE.
 
 ## shadcn-ui/ui（skills/shadcn）
 
-- 出典: https://github.com/shadcn-ui/ui の `skills/shadcn/` （参照commit: `daaf156ee00ed91cc7e6bdd937c1b4973152d141`）
+- 出典: https://github.com/shadcn-ui/ui の `skills/shadcn/` （参照commit: `6d83e152aab22f1dd7b39e7be82f2243a94943c2`）
 - 配置先: `skills/shadcn/`（SKILL.md, cli.md, customization.md, mcp.md, registry.md, design-system.md, design-system-page.md, rules/*.md, assets/showcase/*, scripts/showcase-coverage.mjs）。`agents/`・`evals/` と、`assets/` の直下にあるロゴ画像は Claude Code の実行に不要なので取り込んでいない
 - 改変: `SKILL.md` の、読み込み時に `npx shadcn@latest info --json` を自動で実行する行と、`npx shadcn@latest` の `allowed-tools`（事前承認）を外し、必要なときに実行する手順の文に置き換えた（版を固定しないパッケージが、不要な場面でも確認なしに実行されるのを避けるため）。自動実行の結果を前提にしていた2行も合わせて修正した。改変の全体は `vendor/patches/shadcn.patch`。それ以外のファイルは無改変
 - 更新するときは、上流の参照commitから最新までの差分を全文読み、上流のファイルを無改変でコピーしてから `git apply vendor/patches/shadcn.patch` で改変を当て直す。当たらなければ改変の趣旨（自動実行と事前承認を外す）に沿ってパッチを再作成する。上の参照commitと `vendor/manifest.json` の `commit` を書き換える
@@ -151,9 +151,9 @@ SOFTWARE.
 
 ## GoogleChrome/modern-web-guidance
 
-- 出典: https://github.com/GoogleChrome/modern-web-guidance の `skills/modern-web-guidance/` （参照commit: `2b4aa13a72dd47cd135b06ce5abfccd92e19b24f`）
+- 出典: https://github.com/GoogleChrome/modern-web-guidance の `skills/modern-web-guidance/` （参照commit: `9eb7c2884b645e85d6da1731fcaa96f5146f01a6`）
 - 配置先: `skills/modern-web-guidance/`（SKILL.md, LICENSE）。`guides/` は SKILL.md の手順どおり CLI が実行時に取得するので取り込んでいない。plugin 定義・`skills/chrome-extensions/` も取り込んでいない
-- 改変: `SKILL.md` の description の「MANDATORY: Execute FIRST for all HTML/CSS and clientside JS tasks」を、ブラウザ側の機能の作り方を決める前に使う旨と designing-ui との境界の文に置き換えた（CSS の小さな修正でも毎回 CLI がネットワークに出るのを避けるため）。応答の末尾に `### Modern Web Guidance` 節を付けさせる Step 4 を外した（応答の書き方は output style が決めるため）。frontmatter の直後に、改変した旨の注記を1行追加した（Apache License 2.0 の 4(b)）。改変の全体は `vendor/patches/modern-web-guidance.patch`
+- 改変: `SKILL.md` の description の「MANDATORY: Execute FIRST for all HTML/CSS and clientside JS tasks」を、ブラウザ側の機能の作り方を決める前に使う旨と designing-ui との境界の文に置き換えた（CSS の小さな修正でも毎回 CLI がネットワークに出るのを避けるため）。応答の末尾に `### Modern Web Guidance` 節を付けさせる Step 4 を外した。上流が Step 4 を Step 3 の `Attribution` の1行（要約に Modern Web Guidance への言及を入れる）に畳んだ後も、その1行を外している（応答の書き方は output style が決めるため）。frontmatter の直後に、改変した旨の注記を1行追加した（Apache License 2.0 の 4(b)）。改変の全体は `vendor/patches/modern-web-guidance.patch`
 - CLI は `npx -y modern-web-guidance@latest` のまま実行させる。`~/.npmrc` の `min-release-age` が公開から日の浅い版を除外するので、版をここで固定しない
 - `vendor/manifest.json` の `watch_dirs` は空にしてある（取り込まない `guides/` の追加で毎週 issue が立つのを避けるため）。SKILL.md の `--skill-version` は上流の更新ごとに変わるので、更新は SKILL.md の差分で検出できる
 - 更新するときは、上流の参照commitから最新までの SKILL.md の差分を全文読み、無改変でコピーしてから `git apply vendor/patches/modern-web-guidance.patch` で改変を当て直す。上の参照commitと `vendor/manifest.json` の `commit` を書き換える
