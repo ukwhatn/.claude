@@ -65,7 +65,7 @@
       "name": "shadcn",
       "repo": "shadcn-ui/ui",
       "branch": "main",
-      "commit": "daaf156ee00ed91cc7e6bdd937c1b4973152d141",
+      "commit": "6d83e152aab22f1dd7b39e7be82f2243a94943c2",
       "watch_dirs": ["skills/shadcn"],
       "patch": "vendor/patches/shadcn.patch",
       "files": [
@@ -86,6 +86,7 @@
         {"upstream": "skills/shadcn/rules/forms.md", "local": "skills/shadcn/rules/forms.md"},
         {"upstream": "skills/shadcn/rules/icons.md", "local": "skills/shadcn/rules/icons.md"},
         {"upstream": "skills/shadcn/rules/styling.md", "local": "skills/shadcn/rules/styling.md"},
+        {"upstream": "skills/shadcn/rules/ui-sdk.md", "local": "skills/shadcn/rules/ui-sdk.md"},
         {"upstream": "LICENSE.md", "local": "skills/shadcn/LICENSE.md"}
       ]
     },
@@ -120,7 +121,7 @@
       "name": "modern-web-guidance",
       "repo": "GoogleChrome/modern-web-guidance",
       "branch": "main",
-      "commit": "2b4aa13a72dd47cd135b06ce5abfccd92e19b24f",
+      "commit": "9eb7c2884b645e85d6da1731fcaa96f5146f01a6",
       "watch_dirs": [],
       "patch": "vendor/patches/modern-web-guidance.patch",
       "files": [
