@@ -5,7 +5,7 @@
 #   "websocket-client>=1.7",
 # ]
 # ///
-"""自動化 Chrome のタブに CDP で常駐し、1Password のvault（0_Primary） の値でログインの入力欄を埋めるヘルパー。
+"""自動化 Chrome のタブに CDP で常駐し、1Password の、サービスアカウントが読める vault の値でログインの入力欄を埋めるヘルパー。
 
 エージェントは画面の操作（次へ・ログイン・パスキーでログイン のクリック）を自分で行い、値はこのヘルパーが入れる。
 エージェントが受け取るのは状態（JSON Lines）だけで、ID・パスワード・TOTP・秘密鍵は受け取らない。
@@ -47,7 +47,6 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-VAULT = "0_Primary"
 TOKEN_FILE = Path.home() / ".config/op/agent-automation-token"
 STATE_DIR = Path.home() / ".local/state/browser-login"
 CDP_PORT = int(os.environ.get("PLAYWRIGHT_MCP_CDP_PORT", "9223"))
@@ -106,6 +105,26 @@ def origin_allowed(origin: str, item_origins: frozenset[str]) -> bool:
 # --- 1Password -------------------------------------------------------------
 
 
+def _op_env(token: str | None) -> dict[str, str]:
+    env = dict(os.environ)
+    env.pop("OP_SERVICE_ACCOUNT_TOKEN", None)
+    if token is not None:
+        env["OP_SERVICE_ACCOUNT_TOKEN"] = token
+    return env
+
+
+def _op(args: list[str], env: dict[str, str], stdin: str | None = None) -> str:
+    r = subprocess.run(["op", *args], input=stdin, capture_output=True, text=True, env=env)
+    if r.returncode == 0:
+        return r.stdout
+    err = (r.stderr.strip().splitlines() or ["(no stderr)"])[0][:300]
+    if re.search(r"rate.?limit|too many requests", err, re.I):
+        raise HelperError("rate-limited", err)
+    if re.search(r"isn't an item|no item found|not found", err, re.I):
+        raise HelperError("item-not-found", err)
+    raise HelperError("op-error", err)
+
+
 @dataclasses.dataclass(frozen=True)
 class LoginItem:
     username: str | None
@@ -115,14 +134,12 @@ class LoginItem:
 
 
 class Vault:
-    """op CLI の呼び出し。token=None なら本人の op（デスクトップアプリの承認）を使う。"""
+    """op CLI の呼び出し。token=None なら本人の op（デスクトップアプリの承認）を使う。
+    vault は名前でなく ID で指す（vault の改名はアカウントの全マシンに効くため）。"""
 
-    def __init__(self, token: str | None):
-        env = dict(os.environ)
-        env.pop("OP_SERVICE_ACCOUNT_TOKEN", None)
-        if token is not None:
-            env["OP_SERVICE_ACCOUNT_TOKEN"] = token
-        self._env = env
+    def __init__(self, token: str | None, vault_id: str):
+        self._env = _op_env(token)
+        self._vault_id = vault_id
 
     @staticmethod
     def from_token_file(path: Path = TOKEN_FILE) -> Vault:
@@ -132,21 +149,21 @@ class Vault:
             raise HelperError("token-missing", str(path))
         if st.st_mode & 0o077:
             raise HelperError("token-permissions", f"{path} は権限600にする")
-        return Vault(path.read_text().strip())
+        token = path.read_text().strip()
+        vaults = json.loads(_op(["vault", "list", "--format", "json"], _op_env(token)))
+        if len(vaults) != 1:
+            # 読ませる vault を 1 つに限る前提が崩れているので、どれかを選んで進めない
+            raise HelperError("vault-not-unique", f"サービスアカウントが読める vault が {len(vaults)} 個ある")
+        return Vault(token, vaults[0]["id"])
+
+    @staticmethod
+    def of_item(item_id: str) -> Vault:
+        """本人の op で、Login 項目が属する vault を開く。"""
+        data = json.loads(_op(["item", "get", item_id, "--format", "json"], _op_env(None)))
+        return Vault(None, data["vault"]["id"])
 
     def _run(self, args: list[str], stdin: str | None = None) -> str:
-        r = subprocess.run(
-            ["op", *args, "--vault", VAULT], input=stdin, capture_output=True, text=True, env=self._env
-        )
-        if r.returncode == 0:
-            return r.stdout
-        err = (r.stderr.strip().splitlines() or ["(no stderr)"])[0][:300]
-        if re.search(r"rate.?limit|too many requests", err, re.I):
-            raise HelperError("rate-limited", err)
-        if re.search(r"isn't an item|no item found|not found", err, re.I):
-            raise HelperError("item-not-found", err)
-        raise HelperError("op-error", err)
-
+        return _op([*args, "--vault", self._vault_id], self._env, stdin)
     def login_item(self, item_id: str) -> LoginItem:
         data = json.loads(self._run(["item", "get", item_id, "--format", "json"]))
         fields = data.get("fields") or []
@@ -585,7 +602,7 @@ def _rp_matches(rp_id: str, origins: frozenset[str]) -> bool:
 
 
 def cmd_enroll(args: argparse.Namespace) -> None:
-    vault = Vault(token=None)
+    vault = Vault.of_item(args.item)
     item = vault.login_item(args.item)
     if vault.passkey(args.item, args.for_host) is not None:
         raise HelperError("passkey-exists", Vault.passkey_title(args.item, args.for_host))
@@ -622,12 +639,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     sub = p.add_subparsers(dest="command", required=True)
     login = sub.add_parser("login", help="タブに常駐し、出てきた入力欄を埋める")
     login.add_argument("--tab-mark", required=True)
-    login.add_argument("--item", required=True, help="vault（0_Primary） の Login 項目の ID")
+    login.add_argument("--item", required=True, help="サービスアカウントが読める vault の Login 項目の ID")
     login.add_argument("--timeout", type=int, default=120)
-    sub.add_parser("items", help="vault（0_Primary） の Login 項目の ID・題・URL を出す（値は出さない）")
+    sub.add_parser("items", help="サービスアカウントが読める vault の Login 項目の ID・題・URL を出す（値は出さない）")
     stop = sub.add_parser("stop", help="login で起動したヘルパーを終了させる")
     stop.add_argument("--tab-mark", required=True)
-    enroll = sub.add_parser("enroll-passkey", help="自動化専用のパスキーを登録してvault（0_Primary） に保存する（手元の Mac で使う）")
+    enroll = sub.add_parser("enroll-passkey", help="自動化専用のパスキーを登録して Login 項目と同じ vault に保存する（手元の Mac で使う）")
     enroll.add_argument("--tab-mark", required=True)
     enroll.add_argument("--item", required=True)
     enroll.add_argument("--for-host", required=True, help="このパスキーを使うマシンの LocalHostName")
