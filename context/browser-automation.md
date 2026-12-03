@@ -51,6 +51,8 @@ Chrome拡張は複数profileの同時接続をサポートするが、Connected 
 
 サービスアカウントは組み込みのPersonal vaultを読めないので、自動化に使うLogin項目はサービスアカウントが読める `0_Primary` に置く（2026-11-25 に専用vault `Z_Automation` から移設した）。ログインが失敗し続けるときは、ユーザーに項目の値が古くないかを確認してもらう。
 
+ヘルパーはvaultを名前でなくIDで参照する。`login` と `items` は、サービスアカウントが読めるvaultが1つだけであることを確認してそのIDを使い、2つ以上なら `vault-not-unique` で止まる。`enroll-passkey` は、Login項目が属するvaultのIDを使う。vaultの改名はアカウントの全マシンに同時に効くので、名前で参照すると改名のたびに全マシンで失敗する。
+
 1. 自分のタブで、titleの末尾に目印を付ける（目印は英数字・`-`・`_` の4〜64文字。ほかのセッションと重ならない値にする）
 
    ```js
@@ -79,7 +81,7 @@ Chrome拡張は複数profileの同時接続をサポートするが、Connected 
 - `fill-skipped`: 欄を見つけたが入力の直前に確認できなかった
 - `already-running` / `busy`: 同じタブで別のヘルパーが動いている / このマシンで同じパスキーを使うログインが動いている。終わるのを待つ
 - `tab-not-found` / `tab-ambiguous`: 目印の付いたタブが無い / 2つ以上ある
-- `token-missing` / `token-permissions` / `item-not-found` / `rate-limited`: ユーザーに伝えて止まる。再試行しない
+- `token-missing` / `token-permissions` / `vault-not-unique` / `item-not-found` / `rate-limited`: ユーザーに伝えて止まる。再試行しない
 - `timeout`: 入れた欄は `filled` に出る。メールやSMSの確認コード、CAPTCHA、端末の管理状態を確認するSSOで止まっているなら、ユーザーに頼む
 
 パスキーはマシンごとに自動化専用のものを登録する（1Passwordに保存したパスキーは秘密鍵を書き出せないため）。登録は手元のMacで、ユーザー本人の `op` を使って行う（1Passwordの承認が出る）。
