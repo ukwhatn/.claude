@@ -75,6 +75,15 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "mcp__taskboard__(work_add|work_update|ask_user|doc_publish)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/ask-gate.py\""
+          }
+        ]
       }
     ],
     "SessionStart": [
