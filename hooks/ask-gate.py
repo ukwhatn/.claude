@@ -10,6 +10,12 @@ AGENTS.md「進め方の既定」（手作業を頼む前に自分でできる�
 
 種類ごとに会話で1回目だけ deny し、2回目は通す（確認したうえで出し直す呼び出しを止めないため）。
 subagent の中（agent_id がある）、permission_mode が dontAsk の会話、入力が読めないときは止めない。
+
+lead が預かる案件では、lead の会話だけがユーザーに問う（skills/lead/SKILL.md「ユーザーに判断を頼む」）。
+~/.claude/local/lead-tasks.json の lead_tasks に挙げたタスクと同じ案件の、ほかのタスクの会話は
+すべて委譲先として扱い、ユーザーへの直接の問い・文案の承認・手作業の依頼を毎回 deny する
+（委譲先の会話の問いはユーザーの目に入らず、届いても lead の会話に集約されないため）。
+daemon に繋がらない・taskboard の会話でないときは、委譲先の判定をしない。
 """
 from __future__ import annotations
 
@@ -18,6 +24,9 @@ import os
 import re
 import sys
 import tempfile
+import urllib.request
+
+LEAD_TASKS_FILE = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "local", "lead-tasks.json")
 
 REASONS = {
     "manual": (
@@ -33,6 +42,12 @@ REASONS = {
         "残った問いだけで、同じ呼び出しをもう一度行う（この確認は会話ごとに1回だけ）。"
     ),
 }
+DELEGATE_REASON = (
+    "この会話は lead（タスク #{lead}）が預かる委譲先なので、ユーザーに直接問わない。"
+    "ユーザーは lead の会話しか見ない。判断・送る文面・手作業の依頼は、推奨と根拠を添えて"
+    "ターンの最後の返事で lead に送る。推奨がはっきりした設計の選択は、問わずに推奨どおり進めて報告に1行書く。"
+    "成果物を doc_publish で載せるのは記録としてだけにし、questions と drafts を付けない。"
+)
 
 
 def kind_of(tool: str, args: dict) -> str | None:
@@ -42,6 +57,57 @@ def kind_of(tool: str, args: dict) -> str | None:
     if name == "ask_user" or (name == "doc_publish" and args.get("questions")):
         return "question"
     return None
+
+
+def asks_user_directly(tool: str, args: dict) -> bool:
+    """ユーザーの受信箱か会話の画面に、ユーザーの応答を待つ項目を出す呼び出し。"""
+    if tool == "AskUserQuestion":
+        return True
+    name = tool.rsplit("__", 1)[-1] if tool.startswith("mcp__taskboard__") else ""
+    if name in ("ask_user", "review_request"):
+        return True
+    if name == "doc_publish":
+        return bool(args.get("questions") or args.get("drafts"))
+    return kind_of(tool, args) == "manual"
+
+
+def daemon_get(path: str) -> dict:
+    support = os.environ.get("TASKBOARD_SUPPORT_DIR") or os.path.expanduser("~/Library/Application Support/taskboard")
+    with open(os.path.join(support, "token"), encoding="utf-8") as f:
+        token = f.read().strip()
+    port = os.environ.get("TASKBOARD_DAEMON_PORT") or "5780"
+    request = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers={"Authorization": f"Bearer {token}"})
+    with urllib.request.urlopen(request, timeout=3) as response:
+        return json.load(response)
+
+
+def holding_lead(conversation_id: str) -> int | None:
+    """この会話を委譲先として預かる lead のタスク番号。委譲先でなければ None。"""
+    try:
+        with open(LEAD_TASKS_FILE, encoding="utf-8") as f:
+            lead_tasks = {int(n) for n in json.load(f).get("lead_tasks", [])}
+    except (OSError, ValueError, TypeError):
+        return None
+    if not lead_tasks:
+        return None
+    state = daemon_get("/v1/state")
+    conversation = next((c for c in state.get("conversations", []) if c.get("id") == conversation_id), None)
+    task_number = (conversation or {}).get("taskNumber")
+    if task_number is None or task_number in lead_tasks:
+        return None
+    board_of = {t.get("number"): t.get("boardID") for t in state.get("tasks", [])}
+    board = board_of.get(task_number)
+    return next((lead for lead in sorted(lead_tasks) if board and board_of.get(lead) == board), None)
+
+
+def deny(reason: str) -> None:
+    print(json.dumps({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }
+    }, ensure_ascii=False))
 
 
 def marker_path(session_id: str, kind: str) -> str:
@@ -60,7 +126,18 @@ def main() -> None:
         return
     tool = data.get("tool_name") or ""
     args = data.get("tool_input") or {}
-    if not tool.startswith("mcp__taskboard__") or not isinstance(args, dict):
+    if not isinstance(args, dict):
+        return
+    conversation_id = os.environ.get("TASKBOARD_CONVERSATION_ID")
+    if conversation_id and asks_user_directly(tool, args):
+        try:
+            lead = holding_lead(conversation_id)
+        except (OSError, ValueError, KeyError):
+            lead = None
+        if lead is not None:
+            deny(DELEGATE_REASON.format(lead=lead))
+            return
+    if not tool.startswith("mcp__taskboard__"):
         return
     kind = kind_of(tool, args)
     session_id = data.get("session_id") or ""
@@ -71,13 +148,7 @@ def main() -> None:
         return
     with open(path, "w", encoding="utf-8"):
         pass
-    print(json.dumps({
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": REASONS[kind],
-        }
-    }, ensure_ascii=False))
+    deny(REASONS[kind])
 
 
 if __name__ == "__main__":
