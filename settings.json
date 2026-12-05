@@ -77,7 +77,7 @@
         ]
       },
       {
-        "matcher": "mcp__taskboard__(work_add|work_update|ask_user|doc_publish)",
+        "matcher": "AskUserQuestion|mcp__taskboard__(work_add|work_update|ask_user|doc_publish|review_request)",
         "hooks": [
           {
             "type": "command",
