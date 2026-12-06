@@ -35,6 +35,26 @@ REASONS = {
 }
 
 
+BUILTIN_ASK = (
+    "AskUserQuestion は使わない。人への問いは文書を経由する（context/decision-docs.md）。"
+    "taskboard に結ばれた会話は、前提（背景・判断材料・trade-off・推奨）を書いた文書を doc_publish で載せ、"
+    "questions と本文の印 <!-- ask: q1 --> で問う。計画書・設計書のように判断の材料が載っている文書があれば、その文書に付ける。"
+    "lead・常設のタスクのように問いが続けて出る会話は、質問専用の文書 questions.md を使い回し、"
+    "問うたびに未回答の問いも全部入れて同じ名前で publish し直す（同じ文書に新しく質問を載せると、前の未回答の質問は取り下げられるため）。"
+    "taskboard に結ばれていない会話は、メモリディレクトリに判断の文書を書き、返答にそのパスと決めてほしいことを書く。"
+)
+
+
+def deny(reason: str) -> None:
+    print(json.dumps({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }
+    }, ensure_ascii=False))
+
+
 def kind_of(tool: str, args: dict) -> str | None:
     name = tool.rsplit("__", 1)[-1]
     if name in ("work_add", "work_update") and args.get("blocker_kind") == "manual":
@@ -56,9 +76,12 @@ def main() -> None:
         data = json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):
         return
+    tool = data.get("tool_name") or ""
+    if tool == "AskUserQuestion":
+        deny(BUILTIN_ASK)
+        return
     if data.get("agent_id") or data.get("permission_mode") == "dontAsk":
         return
-    tool = data.get("tool_name") or ""
     args = data.get("tool_input") or {}
     if not tool.startswith("mcp__taskboard__") or not isinstance(args, dict):
         return
@@ -71,13 +94,7 @@ def main() -> None:
         return
     with open(path, "w", encoding="utf-8"):
         pass
-    print(json.dumps({
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": REASONS[kind],
-        }
-    }, ensure_ascii=False))
+    deny(REASONS[kind])
 
 
 if __name__ == "__main__":

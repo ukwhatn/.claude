@@ -38,11 +38,11 @@ workspaces/モノレポ（bun/npm workspaces、uv workspace等）の場合は、
 ### Step 2: 設定値の確定
 
 1. **target-branch**: PJ CLAUDE.mdの `BASE_BRANCH` → なければdefault branch
-2. **assignees**: 個人リポジトリならrepo owner。組織リポジトリで担当者が自明でない場合はAskUserQuestionで確認する
+2. **assignees**: 個人リポジトリならrepo owner。組織リポジトリで担当者が自明でない場合は文書で問う（`context/decision-docs.md`）
 3. **schedule**: weeklyをデフォルトとする。変更希望が示されていない限り確認不要
 4. **cooldown**: `default-days: 3` / `semver-patch-days: 1` をデフォルトとする（リリース直後の不具合の取り込み回避とpatchの速い取り込みの両立）
 
-**完了基準**: 全entry分のtarget-branch / assignees / schedule / cooldownが確定し、ユーザー確認が必要な項目はAskUserQuestion済み。
+**完了基準**: 全entry分のtarget-branch / assignees / schedule / cooldownが確定し、ユーザー確認が必要な項目は文書で問い、回答を受けた。
 
 ### Step 3: 生成
 
