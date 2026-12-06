@@ -25,7 +25,7 @@ test "${HERDR_ENV:-}" = 1
 ## Step 1: 配置先の確認
 
 1. `herdr workspace list` で一覧を取得する
-2. workspaceが未指定ならAskUserQuestionで確認する（一覧のlabelとworkspace_idを選択肢にする）
+2. workspaceが未指定なら、一覧のlabelとworkspace_idを選択肢にした文書で問う（`context/decision-docs.md`）
 
 配置方法のデフォルトは**新規tabの作成**。ユーザーが「paneを分割して」「隣に」等と明示した場合のみpane分割にする（配置方法は質問しない）。
 

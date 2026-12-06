@@ -46,7 +46,7 @@ gh pr view <number> --json headRefName,headRefOid,baseRefName
 
 - 該当コード（コメントのpath/line周辺）をReadし、指摘の妥当性を判断
 - 対応方針を提示: (a) 指摘通り修正 / (b) 代替案で修正 / (c) 修正不要（理由を返信）
-- 判断が分かれる場合や指摘が仕様に関わる場合はユーザーに確認する（Claude Code: AskUserQuestion）
+- 判断が分かれる場合や指摘が仕様に関わる場合はユーザーに確認する（`context/decision-docs.md` の文書で問う）
 
 ### 5. 実装対応
 

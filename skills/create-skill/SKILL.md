@@ -29,7 +29,7 @@ description: スキルを新規作成する。「スキルを作って」「こ�
 
 claude-customization-guide.md「1. 知識の置き場所判定」で、Skill にするか CLAUDE.md に追加するかを決める。常時適用するルールで CLAUDE.md が200行以下に収まるなら CLAUDE.md に追加する。Commands（`.claude/commands/`）はレガシー形式なので新規には使わない。
 
-スコープ（user / project）も同ガイド「スコープ配置」で決める。既存スキルとの重複・スコープの判断が割れるときは、ユーザーに確認する（Claude Code: AskUserQuestion）。
+スコープ（user / project）も同ガイド「スコープ配置」で決める。既存スキルとの重複・スコープの判断が割れるときは、ユーザーに確認する（`context/decision-docs.md` の文書で問う）。
 
 ### Step 3: 設計する
 

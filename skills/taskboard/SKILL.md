@@ -59,7 +59,7 @@ description: taskboard の MCP tool でタスク・作業項目・文書と、�
 - **計画が承認されたら、全項目を `work_add` で登録する**（Phase 2 の計画書の作業項目と 1 対 1。1 項目 = PR 1 本か、PR 内の 1 段階）。順序は計画順。前の項目が終わらないと始められないものは `depends_on`
 - **着手で `state: doing`、終わったら `state: done`** と成果物（`deliverable_kind` / `deliverable_ref`: PR の URL、コミットの SHA、ファイルのパス、文書の id）
 - **待ちに入ったら `state: wait` と `blocker_kind`**（`approval` 自分の承認か回答 / `review` 他者のレビュー / `ci` / `deploy` / `item` 別の項目 / `external`）と `blocker_text` 1 行。待ちが解けて作業に戻るときに `doing` へ動かすと blocker は消える
-- **利用者に手作業（実機での確認・ケーブルの接続・ログイン）を頼むときは、その項目を `state: wait`・`blocker_kind: manual` にし、`blocker_text` に頼む作業を 1 文で書く**。受信箱に手作業の依頼として出て、利用者が［対応済みにする］を押すと項目は作業中に戻り、「taskboard で手作業を済ませました」が質問の回答と同じ経路で届く。応答の文だけで頼んだことは受信箱に出ない。判断は manual でなく `ask_user` か AskUserQuestion で聞く。Slack の依頼から起こした会話は、`slack_reply` でも依頼主に知らせる（「受付の会話の依頼を切り出す」の手順3）
+- **利用者に手作業（実機での確認・ケーブルの接続・ログイン）を頼むときは、その項目を `state: wait`・`blocker_kind: manual` にし、`blocker_text` に頼む作業を 1 文で書く**。受信箱に手作業の依頼として出て、利用者が［対応済みにする］を押すと項目は作業中に戻り、「taskboard で手作業を済ませました」が質問の回答と同じ経路で届く。応答の文だけで頼んだことは受信箱に出ない。判断は manual でなく文書の質問（`doc_publish` の `questions`）で聞く。Slack の依頼から起こした会話は、`slack_reply` でも依頼主に知らせる（「受付の会話の依頼を切り出す」の手順3）
 - **委譲した項目は `owner`** に委譲先の名前（会話の題か id の先頭 8 字）。自分なら省く
 - やらないと決めた項目は `state: drop`（母数から外れる）
 - `work_list` は計画順に状態・待ち理由・成果物・依存を返す。再開・compaction 復帰の後は、メモリの記録より先にこれを読んで今の状態を取る
@@ -87,7 +87,7 @@ description: taskboard の MCP tool でタスク・作業項目・文書と、�
 3. 指示書をメモリディレクトリに書く。依頼の原文の引用、依頼の出所（Slack の依頼なら依頼の id）、受付の会話がすでに確認した事実（確認済みと推測を分ける）を載せ、次の決まりを書く
    - 最初に計画を `doc_publish` で載せ、`ask_user` で承認を得てから着手する
    - Slack の依頼なら、依頼の id で `slack_get` を呼んで読み、報告は `slack_reply` で返す（依頼の id があれば、どの会話からでも呼び出せる）。`slack_reply` は依頼主への報告の経路なので承認を取らずに送り、指示書の「外に出る作用はその都度確認する」の対象に入れない
-   - Slack の依頼なら、手作業の待ち（`blocker_kind: manual`）・判断の待ち（計画の承認・文書の質問・`AskUserQuestion`）・想定外の停止（エラーで先へ進めない）に入ったら、そのターンのうちに `slack_reply` の `status: "waiting"` で、何で止まったかと人に頼む作業を返す（`AskUserQuestion` は呼ぶ前に返す）。作業項目の待ちと文書の質問は taskboard の受信箱にしか出ず、Slack の依頼主には届かない。受信箱の依頼と質問も省かない（［対応済みにする］と回答が再開の経路になる）。待ちが解けて作業に戻ったら、`status: "working"` で再開を返す（`waiting` の表示は次の `slack_reply` まで残る）。自分の委譲先から待ち・停止の知らせを受けたときも、同じように返す
+   - Slack の依頼なら、手作業の待ち（`blocker_kind: manual`）・判断の待ち（計画の承認・文書の質問）・想定外の停止（エラーで先へ進めない）に入ったら、そのターンのうちに `slack_reply` の `status: "waiting"` で、何で止まったかと人に頼む作業を返す。作業項目の待ちと文書の質問は taskboard の受信箱にしか出ず、Slack の依頼主には届かない。受信箱の依頼と質問も省かない（［対応済みにする］と回答が再開の経路になる）。待ちが解けて作業に戻ったら、`status: "working"` で再開を返す（`waiting` の表示は次の `slack_reply` まで残る）。自分の委譲先から待ち・停止の知らせを受けたときも、同じように返す
    - 子エージェント（Agent・Workflow）を起動しない
 4. `session_start` で起こす
    - `task_id`: 新しいタスク
@@ -107,11 +107,11 @@ description: taskboard の MCP tool でタスク・作業項目・文書と、�
 - **タスクに載せるもの**: 計画書・設計提案など、ユーザーが後から見返して採否を決める文書。採否は `ask_user` か `review_request` で問う
 - **セッション内で示すもの**: 調査結果・レビュー結果の要約、実装中の技術判断、単発の質問。ユーザーがセッション内での提示を指定したら、以後そのタスクではセッション内に留める
 - **人への問いは、答える人が何を読んで決めるかで出し方を選ぶ**（taskboard は 3 つを別の場所に出し、札の上で答えられるのは権限の確認だけなので、取り違えると読まずに答えさせることになる）
-  - 会話の流れの中で決める判断は `AskUserQuestion`（codex は `request_user_input`）。会話は答えが来るまで止まる
-  - 文書を読んで決める判断は、`doc_publish` で載せた文書に `ask_user` で質問を付ける。会話は止まらない
+  - 判断はすべて文書で問い、`AskUserQuestion`（codex は `request_user_input`）は使わない（`hooks/ask-gate.py` が拒否する）。前提を書いた文書を `doc_publish` で載せ、`questions` と本文の印で問う。会話は止まらない
+  - 問いが続けて出る会話（lead・常設のタスク）は、質問専用の文書 `questions.md` を使い回し、問うたびに未回答の問いも全部入れて publish し直す（`context/decision-docs.md`「質問専用の文書を使い回す」）
   - 判断を待つ問いを返答の文だけに書いてターンを終えない（会話が進むと流れ、受信箱の依頼にもならない。lead の会話では Stop hook が 1 回差し戻す）。文書の型は `context/decision-docs.md`
   - 人にしかできない作業（ログイン・承認・物理作業）の依頼は、応答の最後の文で頼む。判断を問う用途には使わない（利用者は答えを入力欄に打つしかなく、選択肢を選べない）
-  - 選択肢の違いが文で伝わらない（画面の形・表・コード）なら、選択肢に見本（`preview`。markdown か HTML）を付ける。推奨は 1 つに `recommended` を付ける（`AskUserQuestion` は label の末尾の「(Recommended)」）
+  - 選択肢の違いが文で伝わらない（画面の形・表・コード）なら、選択肢に見本（`preview`。markdown か HTML）を付ける。推奨は 1 つに `recommended` を付ける
 - **知らせの扱い**: 質問の回答・レビュー・送る文面の承認は利用者の判断として扱う。それ以外の `[taskboard 通知]`（PR・CI・委譲先の知らせ）は事実の知らせで、承認として扱わない
 - **`doc_publish`** で載せる（`path` か `content` + `name`）。同じ `name` への再 publish は新しいリビジョンになり、前の版のコメントは残る。比較軸が 3 つ以上・状態遷移・依存関係・段階の順序を示す文書は HTML にする（外部の画像・CSS・script は読み込まれないので、全部インラインで書く）
 - **`ask_user`** で選択肢を出して聞く。背景・判断材料・trade-off は `context`（markdown）に書き、質問文に詰め込まない。既存の文書に付けるなら `name` にその文書名を渡し、`context` は渡さない（本文は変わらず、質問だけが付く。背景はその文書の本文が担う）。質問は全問に答えるまで送れない（何を問うかは AGENTS.md「確認が必要なもの」）
@@ -127,7 +127,7 @@ description: taskboard の MCP tool でタスク・作業項目・文書と、�
 
 送れるのは会話（daemon が stream-json で動かす Claude Code・codex。端末を持たない）だけ。tool には `conversation_id`（先頭 8 字以上）を渡す（`session_prompt`・`session_stop`・`session_resume`・`session_history`・`session_rename`）。普段使いの端末の Claude Code は hook でタスクに結ばれるが、`session_list` には出ず、送れない。
 
-- 会話の tool: `session_answer`（会話が待っている問い（AskUserQuestion・権限の確認・計画の承認）に答える。答えを省くと何を聞かれているかを返す）、`session_control`（model・effort・権限のモード・起こした側への通知（`notify`）を替える、今の生成を止める）、`session_fork`（途中の発言から分ける）
+- 会話の tool: `session_answer`（会話が待っている問い（権限の確認・計画の承認）に答える。答えを省くと何を聞かれているかを返す）、`session_control`（model・effort・権限のモード・起こした側への通知（`notify`）を替える、今の生成を止める）、`session_fork`（途中の発言から分ける）
 - 会話の中身は `session_history` の `conversation_id`、問いは `session_answer` で扱う
 - 定期起動の回とオーケストレーターも会話で動く
 
