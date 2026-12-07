@@ -53,7 +53,7 @@ Chrome拡張は複数profileの同時接続をサポートするが、Connected 
 
 ヘルパーはvaultを名前でなくIDで参照する。`login` と `items` は、サービスアカウントが読めるvaultが1つだけであることを確認してそのIDを使い、2つ以上なら `vault-not-unique` で止まる。`enroll-passkey` は、Login項目が属するvaultのIDを使う。vaultの改名はアカウントの全マシンに同時に効くので、名前で参照すると改名のたびに全マシンで失敗する。
 
-1. 自分のタブで、titleの末尾に目印を付ける（目印は英数字・`-`・`_` の4〜64文字。ほかのセッションと重ならない値にする）
+1. 自分のタブで、titleの末尾に目印を付ける（目印は英数字・`-`・`_` の4〜64文字。ほかのセッションと重ならない値にする）。Googleのログイン画面のように遷移のたびにtitleを書き換えるサイトでは目印が消えるので、ヘルパーを起動する直前と `tab-not-found` が出たときに付け直す
 
    ```js
    // browser_evaluate
@@ -91,6 +91,14 @@ Chrome拡張は複数profileの同時接続をサポートするが、Connected 
 ```
 
 起動したらサイトのパスキー追加の操作をする。トークンを置いたマシンの台数分、`--for-host` を変えて繰り返す。マシン名は各マシンの `scutil --get LocalHostName` の値。
+
+### CLIのブラウザ認可（gcloudなど）
+
+CLIが localhost に受け口を立ててブラウザで認可させるログイン（`gcloud auth login`・`gcloud auth application-default login` など）も、ユーザーに頼む前に自動化Chromeで行う。受け口が localhost なので、CLIと自動化Chromeが同じマシンにあるときだけ使用できる。
+
+1. CLIをブラウザを開かせずに背景で起動し、出力をファイルに保存する。gcloudは `BROWSER=/usr/bin/true gcloud auth login <アカウント> --launch-browser` にする（`--no-launch-browser` は localhost の受け口を使わず、コードを貼り戻す方式になるため）
+2. 出力に出た認可のURLを自分のタブで開く。Googleの再認証は上の `browser-login` で行う（このマシン用のパスキーが無ければ「別の方法を試す」からパスワードへ進む）
+3. 同意の画面で許可すると受け口に戻り、CLIが終了する。CLI側で認証が通ったことを確認する（gcloudは `gcloud auth print-access-token`。application-default は `gcloud auth application-default print-access-token`）。出力を保存したファイルは削除し、タブを閉じる
 
 ## playwrightとchrome-devtoolsの使い分け
 
