@@ -84,6 +84,15 @@
             "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/ask-gate.py\""
           }
         ]
+      },
+      {
+        "matcher": "mcp__taskboard__doc_publish",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/doc-shape.py\""
+          }
+        ]
       }
     ],
     "SessionStart": [
