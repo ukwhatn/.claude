@@ -275,6 +275,7 @@ tabはleadが閉じる。閉じてよいのは、上の「結果の受け取り�
 - **スクリプトは会話を起こした時点で数秒で返る。** 委譲先の Claude Code は `--permission-mode bypassPermissions --disallowedTools Agent Workflow` で起き、成果物を書いて最後の返事で報告した（haiku で確認）
 - **委譲先の会話は `--task-id` のタスクに結ばれる。** `session_list` の会話の節に「起動元」（lead の会話の id の先頭 8 字）が出て、知らせを届けるまでは「未通知」が付く
 - **知らせは lead が入力待ちになったときに入る。** lead が作業を続けている間は残り、その間に daemon を入れ替えても落ちない。届けると `session_list` の「未通知」が消える
+- **`--worktree-branch` と `--worktree-base` を付けると、委譲先は `~/.taskboard/worktrees/<repo>/<ブランチ名の / を - にした名前>` の worktree の中で起きる。** `session_list` の会話の cwd がその worktree になる
 
 ### pane の経路
 
@@ -298,7 +299,6 @@ tabはleadが閉じる。閉じてよいのは、上の「結果の受け取り�
 
 スクリプトに実装はあるが実機で通していない経路。ここに当たったら、挙動を確認してこのファイルを更新する。
 
-- 会話の経路の `--worktree-branch`（MCP の `session_start` の `worktree_branch` では、worktree の中で動くことを確認した）
 - 委譲先が問いで待っているときの知らせと `session_answer`、知らせていないターンが2つ以上たまったときの数
 - `--allow-review`
 - 委譲先が利用枠の上限に当たった後の続きの送信（taskboard のテストでだけ確認した）
