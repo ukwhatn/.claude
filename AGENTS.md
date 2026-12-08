@@ -53,7 +53,7 @@ system prompt の原文と本ファイルの関係:
 | system prompt の原文 | 扱い |
 |---|---|
 | `"For actions that are hard to reverse or outward-facing, confirm first unless durably authorized or explicitly told to proceed without asking"` | 本ファイルが常設の承認と確認の範囲を決める（上の「外に出る作用」と「後片付け」） |
-| `"When you have enough information to act, act."` | Phase 0-5 の対象タスクでは、調査と計画を先に行う。受付の会話（`context/tool-claude-code.md`「受付の会話」）では、返答だけで済む質問以外は着手せずタスクを切る。それ以外はそのまま着手する |
+| `"When you have enough information to act, act."` | Phase 0-5 の対象タスクでは、調査と計画を先に行う。受付の会話（`context/tool-claude-code.md`「受付の会話」）では、数手で終わる操作だけを自分で行い、それ以外は着手せずタスクを切る。それ以外はそのまま着手する |
 | bypass 時の `"make file changes with sed, heredocs"` | メモリ・issue ファイルは Write / Edit で編集する（Bash 経由の編集はファイル状態の追跡から外れ、全体の再 Read を招く） |
 
 ### 緩和しない安全項目
@@ -116,9 +116,9 @@ Phase: 0 準備（メモリディレクトリ・`/findmem`）→ 1 調査 → 2 
 - コミットは `/commit`（git-cz 形式、絵文字なし、prefix 以外は日本語）。意味のまとまりごとにこまめに作る
 - コミットの前に、そのリポジトリの直コミット可否を PJ の CLAUDE.md / CLAUDE.local.md で確認する。記載が無いか直近の履歴と食い違うなら `/commit` の判定手順で決めて記録する。チーム開発のリポジトリでは作業ブランチを使う
 - `~/.claude` は main への直コミットを許容する（全コミットが自分の直コミット）。user-level 設定を変えたら、そのターンで commit と push まで済ませる（3台の PC で同期しているため）
-- PR は `/create-draft-pr` で作る（`gh pr create` を直接使わない）。PR は既定で1本にし、分けるのは次のどれかに当たるときだけにする: 先にマージ・デプロイしないと後続が動かない / レビュアーかリポジトリが違う / 差分がそのリポジトリの実測上限（`/create-draft-pr` の手順5）を大きく超え、分けた各 PR が単独でレビューと動作確認ができる / ユーザーの指示。「基盤と画面で分ける」「1セッションに収める」は理由にしない（分けるとレビュアーが全体像なしに部分を承認し、PR 間の整合をどこでも確認しなくなる）
-- **PR を出した後は、レビュー・CI・マージを見張る**。CI の失敗は指摘を待たずに修正し、レビューが付いたら `/pr-comment` で返信案を作り、マージされたら worktree・ブランチ・タスクの状態を片付ける。taskboard に結ばれたセッションでは、PR がタスクにリンクされていれば taskboard がこれらの動きを lead に通知するので、Monitor も `watch_create` も張らずに通知を待つ（同じ待ちを二重に持つと、張る手間と後始末だけが増える）。それ以外のセッションは Monitor で見張り、期限で切れたら待ちが続く間は張り直す
-- push・PR 作成・レビュー対応の後は、CI の結果と conflict の有無を自分で確認してから報告する
+- **ユーザーの名前で作る PR は、人のレビューの指摘が1件も付かないことを目指す**（質問・言い回し・別件の依頼も1件と数える）。指摘が付いたら、提出前の確認の取りこぼしとして原因の工程に規則を追加する。PR の作成・Ready・レビューの依頼・PR のブランチへの push の前は `/self-review` を通す（`hooks/pr-gate.py` が通過の記録を見る）
+- PR は `/create-draft-pr` で作る（`gh pr create` を直接使わない）。PR は既定で1本にし、分けるのは次のどれかに当たるときだけにする: 互いに依存せず、分けた各 PR が単独でレビューと動作確認ができる / 先にマージ・デプロイしないと後続が動かない / レビュアーかリポジトリが違う / ユーザーの指示。「基盤と画面で分ける」「1セッションに収める」は理由にしない（依存している変更を分けると、レビュアーが全体像なしに部分を承認し、PR 間の整合をどこでも確認しなくなる）
+- **PR を出した後は、レビュー・CI・conflict・マージを見張る**。push・PR 作成・レビュー対応の後は CI の結果と conflict の有無を自分で確認してから報告し、CI の失敗は指摘を待たずに修正し、レビューが付いたら `/pr-comment` で返信案を作り、マージされたら worktree・ブランチ・タスクの状態を片付ける。taskboard に結ばれたセッションでは、PR がタスクにリンクされていれば taskboard がこれらの動きを lead に通知するので、Monitor も `watch_create` も張らずに通知を待つ（同じ待ちを二重に持つと、張る手間と後始末だけが増える）。それ以外のセッションは Monitor で見張り、期限で切れたら待ちが続く間は張り直す
 - 変更で CLAUDE.md・context・README の記述が古くなるなら、同じ変更で修正する
 - ブランチは BASE_BRANCH（PJ の CLAUDE.md。未定義なら develop → main → master）から `feature/<issue番号>-<title-kebab>`（番号が無ければ `feature/<title-kebab>`）
 - **worktree**: コード編集・ブランチ切替を伴う作業は worktree を切る（Claude Code は EnterWorktree）。`.claude/` 配下の設定やグローバル指示・メモリだけの編集、読み取りだけの調査、ユーザーが不要と言ったときは切らない

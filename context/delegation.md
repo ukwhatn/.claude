@@ -89,7 +89,7 @@ user-level設定の変更は同じターン内でcommit・pushまで完了させ
 ```bash
 ~/.claude/bin/taskboard-delegate.sh \
   --task "<指示書の絶対パス>" --task-id <lead が結ばれているタスクの番号> \
-  --model opus --effort medium --title "<ボードと知らせに出る題>" \
+  --model opus --effort medium --title "<ボードと通知に出る題>" \
   --cwd "<作業対象の repo>" [--worktree-branch <branch> [--worktree-base <branch>]]
 ```
 
@@ -101,7 +101,7 @@ user-level設定の変更は同じターン内でcommit・pushまで完了させ
 
 ### 委譲先とのやり取り（会話）
 
-委譲先は、問い合わせも完了の連絡もそのターンの最後の返事に書いてターンを終える（ヘッダが案内する）。ターンが終わると、taskboard が次の知らせを lead に人の発言として入れる。1 行目の印（HTML のコメント）が、知らせの種類を示す。
+委譲先は、問い合わせも完了の連絡もそのターンの最後の返事に書いてターンを終える（ヘッダが案内する）。ターンが終わると、taskboard が次の通知を lead に人の発言として入れる。1 行目の印（HTML のコメント）が、通知の種類を示す。
 
 ```
 <!-- taskboard: delegate conversation=<id の先頭 8 字> task=<番号> -->
@@ -114,17 +114,17 @@ user-level設定の変更は同じターン内でcommit・pushまで完了させ
 <最後の返事。2,000 字まで>
 ```
 
-- 知らせは lead が応答待ちのときに入る（lead が作業中なら、ターンを終えた後に入る）。委譲先が問いで待っているときは、見出しが「[taskboard 通知] 委譲先の会話が回答を待っている」になり、「- 回答待ち」の項目の下に問いと選択肢が入る
-- 知らせは taskboard が機械的に送ったもので、人の発言でも承認でもない。中身は委譲先の報告として、一次情報と突き合わせてから採用する（`context/tool-claude-code.md`「委譲後の実務」）
-- 知らせていないターンが2つ以上たまると、「- 未通知のターン」の項目にその数が入る。前のターンの返事は `session_history` の `conversation_id` で読む
+- 通知は lead が応答待ちのときに入る（lead が作業中なら、ターンを終えた後に入る）。委譲先が問いで待っているときは、見出しが「[taskboard 通知] 委譲先の会話が回答を待っている」になり、「- 回答待ち」の項目の下に問いと選択肢が入る
+- 通知は taskboard が機械的に送ったもので、人の発言でも承認でもない。中身は委譲先の報告として、一次情報と突き合わせてから採用する（`context/tool-claude-code.md`「委譲後の実務」）
+- 通知していないターンが2つ以上たまると、「- 未通知のターン」の項目にその数が入る。前のターンの返事は `session_history` の `conversation_id` で読む
 - 返答と追加の指示は `session_prompt` の `conversation_id` で送る（委譲先が生成中なら、そのターンの後に回る）。委譲先が問い（権限の確認・計画の承認）で待っていれば `session_answer` で答える
 - 委譲先の様子は `session_list` の会話の節で見る（状態、「起動元」、「未通知」、「利用枠の上限のため <時刻> に続きを送る」）
 
 ### 結果の受け取りと片付け（会話）
 
-成果物はファイルから読む。知らせの返事を成果物の受け取り口にしない。
+成果物はファイルから読む。通知の返事を成果物の受け取り口にしない。
 
-- 完了の知らせが来たら、指示書に書いた成果物を開いて、完了基準を満たしているかを確認する。足りなければ `session_prompt` で続きを頼む（同じ会話なので文脈は残っている）
+- 完了の通知が来たら、指示書に書いた成果物を開いて、完了基準を満たしているかを確認する。不足していれば `session_prompt` で続きを頼む（同じ会話なので文脈は残っている）
 - 終わった委譲先は `session_stop` の `conversation_id` で止める。タスクに結ばれた会話は、止めても記録が残り、アプリから開き直せる
 - `task_sent` の一時ファイルを削除する
 - worktree を切ったなら、マージした後に worktree とブランチを片付ける（`context/worktree-guide.md`）
@@ -133,7 +133,7 @@ user-level設定の変更は同じターン内でcommit・pushまで完了させ
 
 意図して pane の経路から外したもの。
 
-- 完了を待たないので、時間切れ（`timeout`）・成果物の作成と更新の判定（`--out`・`missing_output`）・tab を閉じる（`--close`）は無い。完了は知らせで知り、成果物は lead が開いて確認する
+- 完了を待たないので、時間切れ（`timeout`）・成果物の作成と更新の判定（`--out`・`missing_output`）・tab を閉じる（`--close`）は無い。完了は通知で知り、成果物は lead が開いて確認する
 - 完了の連絡を強制する Stop hook は付けない。ターンの終わりは taskboard が必ず届けるため
 - 委譲先から lead への連絡は最後の返事だけにする（`SendMessage`・`herdr agent prompt`・`AskUserQuestion` を使わせない）。届く道を1つにして、同じ連絡が2回届かないようにする
 
@@ -254,7 +254,7 @@ tabはleadが閉じる。閉じてよいのは、上の「結果の受け取り�
 |---|---|---|---|
 | taskboard-delegate.sh | `not_in_taskboard` | lead が taskboard の会話でない | pane へ |
 | taskboard-delegate.sh | `taskboard_unavailable` | `taskboard` が無い | pane へ |
-| taskboard-delegate.sh | `taskboard_outdated` | taskboard が知らせの届け先を受け付けない古い版 | pane へ |
+| taskboard-delegate.sh | `taskboard_outdated` | taskboard が通知の届け先を受け付けない古い版 | pane へ |
 | taskboard-delegate.sh | `start_failed` | 会話を起こせなかった。`detail` に taskboard の文が入る（会話の枠の上限・確認した版が無いなど） | `detail` を読む。枠や版の問題なら pane へ |
 | taskboard-delegate.sh | `unexpected_output` | 会話は起きたかもしれないが、id を読めなかった | `session_list` の会話の節で探す。見つかれば起こし直さない |
 | herdr-delegate.sh | `not_in_herdr` | Herdrの外で実行された | Agent toolへ |
@@ -271,10 +271,10 @@ tabはleadが閉じる。閉じてよいのは、上の「結果の受け取り�
 
 ### 会話の経路
 
-- **委譲先のターンが終わると、数秒で lead に知らせが入る。** lead が taskboard の会話なら、知らせが次の人の発言になってターンが走る
+- **委譲先のターンが終わると、数秒で lead に通知が入る。** lead が taskboard の会話なら、通知が次の人の発言になってターンが走る
 - **スクリプトは会話を起こした時点で数秒で返る。** 委譲先の Claude Code は `--permission-mode bypassPermissions --disallowedTools Agent Workflow` で起き、成果物を書いて最後の返事で報告した（haiku で確認）
-- **委譲先の会話は `--task-id` のタスクに結ばれる。** `session_list` の会話の節に「起動元」（lead の会話の id の先頭 8 字）が出て、知らせを届けるまでは「未通知」が付く
-- **知らせは lead が入力待ちになったときに入る。** lead が作業を続けている間は残り、その間に daemon を入れ替えても落ちない。届けると `session_list` の「未通知」が消える
+- **委譲先の会話は `--task-id` のタスクに結ばれる。** `session_list` の会話の節に「起動元」（lead の会話の id の先頭 8 字）が出て、通知を届けるまでは「未通知」が付く
+- **通知は lead が入力待ちになったときに入る。** lead が作業を続けている間は残り、その間に daemon を入れ替えても落ちない。届けると `session_list` の「未通知」が消える
 - **`--worktree-branch` と `--worktree-base` を付けると、委譲先は `~/.taskboard/worktrees/<repo>/<ブランチ名の / を - にした名前>` の worktree の中で起きる。** `session_list` の会話の cwd がその worktree になる
 
 ### pane の経路
@@ -299,7 +299,7 @@ tabはleadが閉じる。閉じてよいのは、上の「結果の受け取り�
 
 スクリプトに実装はあるが実機で通していない経路。ここに当たったら、挙動を確認してこのファイルを更新する。
 
-- 委譲先が問いで待っているときの知らせと `session_answer`、知らせていないターンが2つ以上たまったときの数
+- 委譲先が問いで待っているときの通知と `session_answer`、通知していないターンが2つ以上たまったときの数
 - `--allow-review`
 - 委譲先が利用枠の上限に当たった後の続きの送信（taskboard のテストでだけ確認した）
 - `start_failed`・`unexpected_output`
