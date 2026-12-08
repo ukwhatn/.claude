@@ -125,6 +125,18 @@ plist 内の絶対パスと `PATH`（shebang の `uv` を最小 PATH で解決�
 
 書き込み（送信・編集・削除・スレッド作成・アプリのコマンド実行・ボタンとモーダルの操作・`discord_api` の GET 以外）は既定で無効（`~/.claude/local/discord-app-mcp.json` の `write_allow` が空なら全拒否）。許可するチャンネルの id を `write_allow` に、サーバー全体を許可するなら guild id を `write_allow_guilds` に並べる（`write_allow` を `"*"` にすると全許可。同期対象外）。
 
+## Peekaboo（画面操作の MCP）のセットアップ（Apple Silicon の Mac）
+
+Peekaboo は、アクセシビリティの要素を指定する操作（`see` で要素 ID を取得し、`click` の `on` などで操作）と、スクリーンショットの座標を指定する操作（`click` の `coords`）を持つ user スコープの MCP。Claude Code 組み込みの `computer-use` は対話セッションでしか使用できないので、taskboard の会話（`-p`）からも使用できるこちらを登録する。登録は `~/.claude.json`、許可は各 Mac の TCC に載るので、マシンごとに行う（同期対象外）。
+
+1. **CLI とアプリを導入し、MCP を登録**: `bash ~/.claude/bin/peekaboo-mcp-setup.sh`。CLI とアプリを同じ release の資産から取得し、スクリプトに固定した SHA-256 と署名の TeamID で検証してから置く。Homebrew の tap と `npx` を使わないのは、版を固定できず、確認していない版が入るため
+2. **Peekaboo.app に許可を付与**（人の操作）: Peekaboo.app を起動し、画面収録・アクセシビリティ（macOS 27 では「Device Control and Data Access」）・Event Synthesizing を許可して、Peekaboo の設定で「Launch at login」を有効にする。MCP は `--bridge-socket` で Peekaboo.app に固定してあり、アプリが起動していないと起動時に失敗する（process-local には戻らない）。固定するのは、許可の付与先を Peekaboo.app だけにするため（固定しないと付与先が MCP を起動したターミナルや taskboard の daemon になり、その子プロセス全部に画面収録とアクセシビリティが及ぶ）
+3. **疎通を検証**: `~/.local/bin/peekaboo permissions status --bridge-socket "$HOME/Library/Application Support/Peekaboo/bridge.sock" --all-sources`
+
+公開するツールは、スクリプトの `ALLOW_TOOLS`（環境変数 `PEEKABOO_ALLOW_TOOLS`）の許可リストで定める。AI プロバイダへ送信する `analyze`・`agent`、`npx` で別の MCP を起動する `browser`、画面の録画を残す `capture`、クリップボードを読む `clipboard` は載せていない。拒否リストにしないのは、版を上げて増えたツールをそのまま公開しないため。操作は background のみ（Peekaboo の MCP の既定）で、アプリを前面に表示せず、マウスカーソルも動かさない。そのため `move` は公開されず、座標のクリックはウインドウを指定した `see` のスクリーンショットの範囲に限られる。ウインドウの外の座標を操作する必要が出たら、登録の引数に `--allow-foreground` を追加する（実際のカーソルが動き、操作中の人の入力と衝突する）。
+
+更新は、Peekaboo.app の更新の案内（Sparkle）からではなく、スクリプトの `VERSION` と SHA-256 を書き換えて実行する。CLI がアプリより新しいと Bridge が操作を拒否するので、CLI とアプリは同じ版にする。版を上げる前に新しい版のソースを確認する（外部通信・プロセスの起動・許可リストに無いツールの追加）。アプリを更新・再起動した後は、MCP を使っている Claude Code の会話を再起動する（接続中のアプリのプロセスが入れ替わると、既存の MCP は接続先の検証に失敗して操作が止まる）。
+
 ## CodexにMCPサーバーを追加する
 
 `~/.codex/config.toml` はマシンごとなので、Codexに使わせたいMCPはPCごとに追加する。URL・OAuthのclient id・ポート番号の実値はここに書かない（PJの `CLAUDE.local.md` かメモリに置く）。
