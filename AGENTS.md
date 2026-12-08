@@ -95,6 +95,7 @@ Phase: 0 準備（メモリディレクトリ・`/findmem`）→ 1 調査 → 2 
 - AGENTS.md・context・skills・hooks を編集・設計・監査する前: `context/claude-customization-guide.md`
 - 工数・期間の見積を書く前: `context/estimation.md`
 - ブラウザ操作ツールを呼ぶ前・その接続設定を変える前、サイトや CLI（gcloud など）のログインを人に頼む前: `context/browser-automation.md`
+- Mac のアプリの画面を操作するツール（peekaboo の MCP）を呼ぶ前: `context/mac-ui-automation.md`
 - Cloudflare（wrangler・cf CLI・Workers・D1・R2・Builds）を触る前、そのダッシュボード操作を人に頼む前: `context/cloudflare-development.md`
 - 人に判断を求める前・taskboard に判断・報告・計画・修正の文書を載せる前: `context/decision-docs.md`
 - 画面・モック・ダッシュボードを作る前、UI 文言を書く前、UI 仕様を確認する前: `context/ui-artifact-standards.md`
