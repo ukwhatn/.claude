@@ -37,6 +37,6 @@ AGENTS.md から @import され、Claude Code では毎セッション常駐す�
 ## モデルとeffort
 
 - セッションのモデルと effort は起動時に決まる。途中で変えるとプロンプトキャッシュが無効になるので、`/model`・`/effort` の変更をセッションの途中で提案しない
-- Opus 5.5 で同じ問題に2回詰まったら、区切りで `/session-restart` を使って Fable の新しい会話へ移ることを提案する
+- Opus で同じ問題に2回詰まったら、区切りで `/session-restart` を使って Fable の新しい会話へ移ることを提案する
 - Agent tool を呼ぶときは `model` を用途で選んで毎回渡す（省略すると親のモデルを継承する。表は `context/delegation.md`「モデルの選択」。省略は hook が拒否する）
 - Agent tool を使うのは、委譲先自身がファイルを書かない作業（`Explore` の探索・Web や文書の調査・複数観点のレビュー報告・fresh な単発判定）と、会話も pane も使えないときのフォールバックだけ。ファイルを書く委譲の既定の経路は taskboard の会話（`bin/taskboard-delegate.sh`）で、使えなければ pane（`bin/herdr-delegate.sh`）
