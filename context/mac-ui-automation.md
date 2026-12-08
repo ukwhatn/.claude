@@ -4,7 +4,8 @@
 
 ## 前提
 
-- MCP は Peekaboo.app の Bridge 経由でだけ動く。ツールが一覧に無い・接続に失敗するときは、`claude mcp get peekaboo` の状態と、Peekaboo.app が起動しているか（`pgrep -x Peekaboo`）を確認する
+- ツールは起動時の一覧に出ないので、ToolSearch（`select:mcp__peekaboo__see` など）で読み込んでから呼び出す
+- MCP は Peekaboo.app の Bridge 経由でだけ動く。ToolSearch で見つからない・接続に失敗するときは、`claude mcp get peekaboo` の状態と、Peekaboo.app が起動しているか（`pgrep -x Peekaboo`）を確認する
 - 操作は background のみで、新しいアプリを起動できない。対象のアプリが起動していなければ、`open -g -a <アプリ名>` で前面に表示せずに起動してから操作する
 
 ## 対象の指定
