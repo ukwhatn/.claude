@@ -127,7 +127,7 @@ plist 内の絶対パスと `PATH`（shebang の `uv` を最小 PATH で解決�
 
 ## Peekaboo（画面操作の MCP）のセットアップ（Apple Silicon の Mac）
 
-Peekaboo は、アクセシビリティの要素を指定する操作（`see` で要素 ID を取得し、`click` の `on` などで操作）と、スクリーンショットの座標を指定する操作（`click` の `coords`）を持つ user スコープの MCP。Claude Code 組み込みの `computer-use` は対話セッションでしか使用できないので、taskboard の会話（`-p`）からも使用できるこちらを登録する。登録は `~/.claude.json`、許可は各 Mac の TCC に載るので、マシンごとに行う（同期対象外）。
+Peekaboo は、アクセシビリティの要素を指定する操作（`see` で要素 ID を取得し、`click` の `on` などで操作）と、スクリーンショットの座標を指定する操作（`click` の `coords`）を持つ user スコープの MCP（使い方の注意は `context/mac-ui-automation.md`）。Claude Code 組み込みの `computer-use` は対話セッションでしか使用できないので、taskboard の会話（`-p`）からも使用できるこちらを登録する。登録は `~/.claude.json`、許可は各 Mac の TCC に載るので、マシンごとに行う（同期対象外）。
 
 1. **CLI とアプリを導入し、MCP を登録**: `bash ~/.claude/bin/peekaboo-mcp-setup.sh`。CLI とアプリを同じ release の資産から取得し、スクリプトに固定した SHA-256 と署名の TeamID で検証してから置く。Homebrew の tap と `npx` を使わないのは、版を固定できず、確認していない版が入るため
 2. **Peekaboo.app に許可を付与**（人の操作）: Peekaboo.app を起動し、画面収録・アクセシビリティ（macOS 27 では「Device Control and Data Access」）・Event Synthesizing を許可して、Peekaboo の設定で「Launch at login」を有効にする。MCP は `--bridge-socket` で Peekaboo.app に固定してあり、アプリが起動していないと起動時に失敗する（process-local には戻らない）。固定するのは、許可の付与先を Peekaboo.app だけにするため（固定しないと付与先が MCP を起動したターミナルや taskboard の daemon になり、その子プロセス全部に画面収録とアクセシビリティが及ぶ）
