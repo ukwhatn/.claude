@@ -356,7 +356,7 @@ FIELD_JS = r"""
     const words = [el.name, el.id, el.getAttribute('aria-label'), el.placeholder].join(' ').toLowerCase();
     if (t === 'password') return ac.includes('new-password') ? null : 'password';
     if (!['text', 'email', 'tel', 'number'].includes(t)) return null;
-    if (ac.includes('one-time-code') || /\b(otp|totp|2fa|mfa)|one.?time|verification.?code|auth(entication)?.?code|security.?code/.test(words)) return 'totp';
+    if (ac.includes('one-time-code') || /\b(otp|totp|2fa|mfa)|one.?time|two.?factor|verification.?code|auth(entication)?.?code|security.?code/.test(words)) return 'totp';
     if (ac.includes('username') || ac.includes('email') || t === 'email') return 'username';
     if (/user|email|login|account|identifier/.test(words) && hasPassword(el.form)) return 'username';
     return null;
