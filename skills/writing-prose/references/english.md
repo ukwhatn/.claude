@@ -50,7 +50,7 @@
 
 - 受領・感謝: `Thanks for handling this quickly, and for letting us know.` / `Thank you for the update.`
 - 自チームの対応の予告: `Our translation is ready and we're finalizing internal approval now. We plan to post it in about <時間> (<現地の時間帯>).`
-- 完了の知らせ: `FYI: <成果物> is posted <URL>`
+- 完了の連絡: `FYI: <成果物> is posted <URL>`
 - 相手チームへの依頼: `Could you <依頼>?` の1文に理由を1文添える
 
 ## 3. 文の作り方

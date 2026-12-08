@@ -27,10 +27,10 @@ GITHUB_MCP_WRITE = re.compile(r"^mcp__github[\w-]*__(?:create_pull_request|push_
 
 INTAKE_NOTICE = (
     "この会話は受付の会話（~/.claude/context/tool-claude-code.md「受付の会話」）。"
-    "返答の文だけで答えられる質問以外は、調べる前にタスクを切って会話を起こす（/taskboard「受付の会話の依頼を切り出す」）。"
+    "tool 呼び出し5回ほどで終わる操作（文書の更新・publish、タスクや作業項目の操作）と質問への返答は自分で行い、リポジトリの編集・commit・PR を伴う依頼、調べないと範囲が決まらない依頼、それ自体の完了判定がある依頼は、調べる前にタスクを切って会話を起こす（/taskboard「受付の会話の依頼を切り出す」）。"
 )
 DENY_REASON = (
-    "受付の会話では作業せず、タスクを切って会話を起こす（/taskboard「受付の会話の依頼を切り出す」、"
+    "受付の会話ではリポジトリの編集と commit・PR をせず、タスクを切って会話を起こす（/taskboard「受付の会話の依頼を切り出す」、"
     "規則は ~/.claude/context/tool-claude-code.md「受付の会話」）。"
     "書き込めるのはメモリディレクトリ（.local/memory・.local/issues）と一時ディレクトリだけ。"
 )
