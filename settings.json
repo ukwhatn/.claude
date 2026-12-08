@@ -47,6 +47,17 @@
         ]
       },
       {
+        "matcher": "Bash|mcp__github.*__(create_pull_request|update_pull_request|update_pull_request_branch)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/pr-gate.py\"",
+            "timeout": 60,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
         "matcher": "mcp__taskboard__(doc_publish|ask_user|review_request)|mcp__slack.*|mcp__google-workspace__.*_draft|mcp__github.*|mcp__atlassian.*",
         "hooks": [
           {
