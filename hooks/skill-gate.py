@@ -9,7 +9,8 @@
 - UserPromptSubmit: ターンの記録を消す
 - Stop: 返答の本文に人に宛てた文案があり、同じターンで文章のスキルを呼んでいなければ1回だけ止める。
   ユーザーが投稿する文案はツールを通らないので、PreToolUse では止められないため
-- SessionStart（compact）: 状態ファイルを消す。compaction でスキル本文が落ちることがあるため
+- SessionStart（compact）: 状態ファイルを消す。compaction でスキル本文が切り詰められることがあるため。
+  次の PreToolUse は記録を読み直し、compaction の後に全文で再注入されたスキルは発動済みとして扱う
 
 引数（plugin の hooks.json から渡す。手元の settings.json は渡さず全規則を使う）:
   --skills a,b   使う規則をスキル名で絞る。配っていないスキルを要求しないため
@@ -65,6 +66,8 @@ DRAFT_LINE = re.compile(
     re.M,
 )
 DRAFT_SKILLS = ("writing-prose", "yomiyasu")
+# compaction の後の再注入で本文を切り詰めたときに、Claude Code が本文の末尾に付ける印
+TRUNCATED_MARK = "skill content truncated for compaction"
 
 
 def is_production_code_path(path: str, data: dict, cwd: str | None = None) -> bool:
@@ -175,7 +178,7 @@ def remove_state(session_id: str) -> None:
 
 
 def skills_in_transcript(transcript_path: str) -> set[str]:
-    """最後の compaction より後に呼ばれたスキル（Skill tool とユーザーの /<名前>）。"""
+    """最後の compaction より後に呼ばれたスキル（Skill tool とユーザーの /<名前>）と、その compaction で全文が再注入されたスキル。"""
     invoked: set[str] = set()
     with open(transcript_path, encoding="utf-8", errors="replace") as f:
         for line in f:
@@ -185,6 +188,15 @@ def skills_in_transcript(transcript_path: str) -> set[str]:
                 continue
             if entry.get("type") == "system" and entry.get("subtype") == "compact_boundary":
                 invoked = set()
+                continue
+            if entry.get("type") == "attachment":
+                attachment = entry.get("attachment")
+                if isinstance(attachment, dict) and attachment.get("type") == "invoked_skills":
+                    invoked.update(
+                        skill_name(str(skill.get("name", "")))
+                        for skill in attachment.get("skills") or []
+                        if isinstance(skill, dict) and TRUNCATED_MARK not in str(skill.get("content", ""))[-400:]
+                    )
                 continue
             content = (entry.get("message") or {}).get("content")
             if entry.get("type") == "user":
