@@ -52,7 +52,7 @@ uv run ~/.claude/skills/session-analytics/scripts/analyze_sessions.py [オプシ
 生の集計値をそのまま報告せず、以下の観点で異常値・示唆を抽出する:
 
 1. **Skill発火の偏り**: 上位数件に極端に集中していないか。長期間(数ヶ月)未発火のskillは、`git log --diff-filter=A --format=%ad -- skills/<name>/SKILL.md`で追加日を確認し、「観測期間が短いだけ」か「本当に死蔵している」かを切り分ける
-2. **AskUserQuestion中断率・Other率**: `中断件数のうち直前tool=AskUserQuestion` と `Other回答率`が高い（目安: 合算で全体の3割超）場合、選択肢設計が実際の意図をカバーしきれていないシグナル。個別の質問文をサンプリングして具体的な改善提案に落とす
+2. **AskUserQuestion の呼び出し**: 人への問いは文書を経由する（AGENTS.md「確認が必要なもの」）ので、選択肢の設計の改善には使わない。観測期間に AskUserQuestion の呼び出しがあれば（`hooks/ask-gate.py` が拒否する）、その会話をサンプリングし、どの指示ファイル・スキルが会話の中での問いを促したかを確認する
 3. **権限拒否(has been denied)**: 対象コマンドのパターンを`grep`でサンプル抽出し、「事前確認してから提案する」フローが徹底されているか、「実行してdenyで弾かれてから気づく」フローが常態化していないかを確認する
 4. **tool別エラー率**: 特定tool（EnterWorktree/ExitWorktree等）のエラー率が突出している場合、該当guideのtroubleshooting不足を疑う
 5. **Compaction**: 平均preTokensが極端に大きい場合、セッション区切り(/handoff)がより早いタイミングで発動すべきというシグナル
@@ -86,7 +86,7 @@ uv run ~/.claude/skills/session-analytics/scripts/analyze_sessions.py \
   権限拒否 (has been denied): 35件
       tool=Bash: 35件
 ```
-→ 「AskUserQuestion呼び出し199件中38件(19%)が回答されず中断」「権限拒否35件は全てBashのgit破壊的操作」のように、母数となる他の集計値（Tool使用頻度のAskUserQuestion呼び出し数など）と突き合わせて解釈する。
+→ 「中断243件のうち106件は直前のtool=Bash」「権限拒否35件は全てBashのgit破壊的操作」のように、母数となる他の集計値（Tool使用頻度の呼び出し数など）と突き合わせて解釈する。
 
 ## Gotchas
 

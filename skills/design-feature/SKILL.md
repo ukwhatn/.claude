@@ -25,7 +25,7 @@ Step 1: 準備           → メモリディレクトリ・作業項目
 Step 2: 要求深掘り     →質問の文書で目的・スコープ・制約を確定
 Step 3: 既存実装調査   → コードベースを正本として関連実装を把握
 Step 4: 01 ドラフト     → 実装マスタを章別に書く
-Step 5: 外部レビュー   → Action Required 0 まで反映
+Step 5: 外部レビュー   → 打ち切り条件まで反映（agent-cli-guide.md）
 Step 6: 02 抽出         → 01 から What だけ抽出して書き、完了報告
 ```
 
@@ -127,7 +127,7 @@ Step 6: 02 抽出         → 01 から What だけ抽出して書き、完了�
 
 調査手段:
 
-- Agent tool で `subagent_type: "Explore"`・`model: "sonnet"` を3〜5並列で起動し、ファイル・関数を洗い出す（Explore は書き込まず結果を返すだけなので、pane でなく Agent tool を使う。`context/delegation.md`「経路の選択」）
+- 互いに独立した調査領域が2つ以上あるときは、領域ごとに1体の Agent tool（`subagent_type: "Explore"`・`model: "sonnet"`）を並列に起動し、ファイル・関数を洗い出す。領域が1つなら自分で調べる（Explore は書き込まず結果を返すだけなので、pane でなく Agent tool を使う。`context/delegation.md`「経路の選択」）
 - 公式仕様は context7 / WebSearch で確認する
 
 並列調査のパターンは references/workflow-detail.md「Step 3」。
