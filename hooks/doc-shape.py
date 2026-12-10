@@ -21,7 +21,7 @@ import sys
 import tempfile
 
 LEAD_LINES = 25
-VISUAL_LINES = 15
+VISUAL_LINES = 30
 FOLD_LINES = 80
 TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
 IMAGE = re.compile(r"!\[[^\]]*\]\(|<img\b", re.I)

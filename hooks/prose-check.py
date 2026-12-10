@@ -75,12 +75,21 @@ def strings_in(value) -> list[str]:
     return []
 
 
+def without_replaced_text(tool_input: dict) -> dict:
+    """doc_publish の changes から before（置き換える前の既存の文）を除く。引用なので、書き換えると提示が今のファイルと食い違う。"""
+    changes = tool_input.get("changes")
+    if not isinstance(changes, list):
+        return tool_input
+    kept = [{k: v for k, v in item.items() if k != "before"} if isinstance(item, dict) else item for item in changes]
+    return {**tool_input, "changes": kept}
+
+
 def outgoing_text(data: dict, skill_gate) -> str | None:
     tool_name = data.get("tool_name") or ""
     tool_input = data.get("tool_input") or {}
     if not (skill_gate.OUTWARD_MCP.match(tool_name) or PRESENT_MCP.match(tool_name)):
         return None
-    texts = strings_in(tool_input)
+    texts = strings_in(without_replaced_text(tool_input))
     path = tool_input.get("path")
     if tool_name.endswith("__doc_publish") and isinstance(path, str):
         texts.append(read_text(path, data.get("cwd") or os.getcwd()))
