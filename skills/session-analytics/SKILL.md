@@ -55,7 +55,7 @@ uv run ~/.claude/skills/session-analytics/scripts/analyze_sessions.py [オプシ
 2. **AskUserQuestion の呼び出し**: 人への問いは文書を経由する（AGENTS.md「確認が必要なもの」）ので、選択肢の設計の改善には使わない。観測期間に AskUserQuestion の呼び出しがあれば（`hooks/ask-gate.py` が拒否する）、その会話をサンプリングし、どの指示ファイル・スキルが会話の中での問いを促したかを確認する
 3. **権限拒否(has been denied)**: 対象コマンドのパターンを`grep`でサンプル抽出し、「事前確認してから提案する」フローが徹底されているか、「実行してdenyで弾かれてから気づく」フローが常態化していないかを確認する
 4. **tool別エラー率**: 特定tool（EnterWorktree/ExitWorktree等）のエラー率が突出している場合、該当guideのtroubleshooting不足を疑う
-5. **Compaction**: 平均preTokensが極端に大きい場合、セッション区切り(/handoff)がより早いタイミングで発動すべきというシグナル
+5. **Compaction**: 平均preTokensが極端に大きい会話は、文脈を大きくした原因（大きなツール出力、長いファイルの全文の読み込み）をサンプリングして確認する
 6. **未発火skill棚卸し**: 「観測期間内に一度も呼ばれていない」skillは、description(発火条件)の弱さ・実需の欠如・他の指示ファイル(workflow-rules.md等)が同機能を直書きで代替してしまっている自己矛盾、のいずれかを疑い個別に確認する
 
 **完了基準**: 上記6観点それぞれについて「該当あり(具体的数値付き)」か「該当なし」かが判定済みである。
