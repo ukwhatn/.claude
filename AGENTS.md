@@ -91,7 +91,7 @@ Phase: 0 準備（メモリディレクトリ・`/findmem`）→ 1 調査 → 2 
 - 委譲を決めた時点: `context/delegation.md`
 - 外部レビューの前: `context/agent-cli-guide.md`
 - PR を出す前・レビューの前: `context/code-review-checklist.md`
-- 大量ページの `gh api`・PR の状態の棚卸し・PR / issue への画像添付・多バイト文字列の集計の前: `context/github-cli-notes.md`
+- 大量ページの `gh api`・PR の状態の棚卸し・PR / issue への画像添付・多バイト文字列の集計の前、`gh` が組織の SAML SSO で拒否されたとき: `context/github-cli-notes.md`
 - AGENTS.md・context・skills・hooks を編集・設計・監査する前: `context/claude-customization-guide.md`
 - 工数・期間の見積を書く前: `context/estimation.md`
 - ブラウザ操作ツールを呼ぶ前・その接続設定を変える前、サイトや CLI（gcloud など）のログインを人に頼む前: `context/browser-automation.md`
