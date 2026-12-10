@@ -23,6 +23,7 @@
 安全:
 - 値を入れるのは、入力欄があるフレームのオリジンが項目の URL のオリジンと一致し、かつ HTTPS か localhost のときだけ。
 - 各種類の欄（username / password / totp）には1回だけ入れる。失敗しても繰り返さない（アカウントロックを避けるため）。
+  1 桁ずつの欄の組（maxLength=1 の欄が並ぶ OTP）は、桁ごとに focus とオリジンを確認して入れ、組への入力全体を TOTP の 1 回と数える。
 - サービスアカウントのトークンは ~/.config/op/agent-automation-token（他人が読めない権限）から読み、op の子プロセスの環境変数にだけ渡す。
 - パスキーはマシンごとに別の資格情報を使い、マシンの中では資格情報ごとにロックを取ってカウンターを単調に増やす。
 """
@@ -339,8 +340,9 @@ def clear_mark(cdp: Cdp, mark: str) -> None:
 
 
 # 入力欄の判定と focus。引数 kind が null なら見えている欄の種類を返し、kind を渡すとその欄を focus して選択する。
+# TOTP の欄が 1 桁ずつの欄の組なら、index 番目の桁の欄を focus し、組の欄の数を boxes で返す。
 FIELD_JS = r"""
-(kind) => {
+(kind, index) => {
   const visible = el => {
     if (el.disabled || el.readOnly) return false;
     const r = el.getBoundingClientRect();
@@ -361,26 +363,51 @@ FIELD_JS = r"""
     if (/user|email|login|account|identifier/.test(words) && hasPassword(el.form)) return 'username';
     return null;
   };
+  // maxLength=1 の TOTP の欄から、同じまとまり（最も近い祖先。form の外へは出ない）の 1 桁の欄を DOM 順に集める。
+  // 2 桁目以降は autocomplete も名前も TOTP と分からないことが多いので、kindOf でなく形で集める
+  const digitGroup = (el, keep) => {
+    const isDigit = e => e.maxLength === 1 && ['text', 'tel', 'number'].includes((e.getAttribute('type') || 'text').toLowerCase());
+    if (!isDigit(el)) return null;
+    for (let scope = el.parentElement; scope; scope = scope.parentElement) {
+      const group = [...scope.querySelectorAll('input')].filter(e => isDigit(e) && keep(e));
+      if (group.length > 1) return group.slice(group.indexOf(el));
+      if (scope === el.form) break;
+    }
+    return null;
+  };
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  const clearInput = el => {
+    if (!el.value) return 0;
+    set.call(el, '');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return 1;
+  };
   if (kind === null) return { origin: location.origin, kinds: [...new Set(inputs.map(kindOf).filter(Boolean))] };
   if (kind === 'clear') {
-    // 見えない欄も含めて、パスワードと TOTP の欄に残った値を空にする
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    let cleared = 0;
+    // 見えない欄も含めて、パスワードと TOTP の欄（1 桁ずつの欄の組を含む）に残った値を空にする
+    const targets = new Set();
     for (const el of document.querySelectorAll('input')) {
       const k = kindOf(el);
-      if ((k === 'password' || k === 'totp' || el.type === 'password') && el.value) {
-        set.call(el, '');
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-        cleared++;
-      }
+      if (k === 'password' || k === 'totp' || el.type === 'password') targets.add(el);
+      if (k === 'totp') for (const d of digitGroup(el, () => true) || []) targets.add(d);
     }
+    let cleared = 0;
+    for (const el of targets) cleared += clearInput(el);
     return { origin: location.origin, cleared };
+  }
+  if (kind === 'clear-digits') {
+    const el = inputs.find(e => kindOf(e) === 'totp');
+    const group = el ? digitGroup(el, visible) || [] : [];
+    return { origin: location.origin, cleared: group.reduce((n, d) => n + clearInput(d), 0) };
   }
   const el = inputs.find(e => kindOf(e) === kind);
   if (!el) return { origin: location.origin, focused: false };
-  el.focus();
-  el.select();
-  return { origin: location.origin, focused: document.activeElement === el };
+  const group = kind === 'totp' ? digitGroup(el, visible) : null;
+  const target = group ? group[index || 0] : el;
+  if (!target) return { origin: location.origin, focused: false };
+  target.focus();
+  target.select();
+  return { origin: location.origin, focused: document.activeElement === target, boxes: group ? group.length : 0 };
 }
 """
 
@@ -415,11 +442,11 @@ class TabSession:
         elif method == "Runtime.executionContextsCleared":
             self.contexts = {k for k in self.contexts if k[0] != session}
 
-    def call(self, key: tuple[str | None, int], kind: str | None) -> dict | None:
+    def call(self, key: tuple[str | None, int], kind: str | None, index: int = 0) -> dict | None:
         session, ctx_id = key
         try:
             r = self.cdp.send("Runtime.evaluate", {
-                "expression": f"({FIELD_JS})({json.dumps(kind)})", "contextId": ctx_id, "returnByValue": True,
+                "expression": f"({FIELD_JS})({json.dumps(kind)}, {index})", "contextId": ctx_id, "returnByValue": True,
             }, session)
         except HelperError as e:
             if e.status == "tab-closed":
@@ -507,6 +534,7 @@ def _watch(cdp: Cdp, vault: Vault, args: argparse.Namespace, item: LoginItem,
            counter: "SignCounter | None", tab_session: TabSession) -> None:
     available = {"username": item.username is not None, "password": item.password is not None, "totp": item.has_totp}
     filled: set[str] = set()
+    attempted: set[str] = set()  # filled に加え、途中で諦めた種類。どちらも二度と入れない
     skipped: set[str] = set()
     reported_mismatch: set[str] = set()
     deadline = time.monotonic() + args.timeout
@@ -530,35 +558,60 @@ def _watch(cdp: Cdp, vault: Vault, args: argparse.Namespace, item: LoginItem,
             if not found:
                 continue
             for kind in found["kinds"]:
-                if kind in filled or not available[kind]:
+                if kind in attempted or not available[kind]:
                     continue
                 if not origin_allowed(found["origin"], item.origins):
                     if found["origin"] not in reported_mismatch:
                         reported_mismatch.add(found["origin"])
                         emit("origin-mismatch", origin=found["origin"], field=kind)
                     continue
-                if _fill(cdp, tab_session, key, kind, vault, args.item, item):
+                result = _fill(cdp, tab_session, key, kind, vault, args.item, item)
+                if result != "skipped":
+                    attempted.add(kind)
+                if result == "filled":
                     filled.add(kind)
-                elif kind not in skipped:
+                elif result == "skipped" and kind not in skipped:
                     skipped.add(kind)
                     emit("fill-skipped", field=kind)
     emit("timeout", filled=sorted(filled))
 
 
 def _fill(cdp: Cdp, tab_session: TabSession, key: tuple[str | None, int], kind: str,
-          vault: Vault, item_id: str, item: LoginItem) -> bool:
+          vault: Vault, item_id: str, item: LoginItem) -> str:
+    """filled（入れた）/ skipped（何も入れていない。次の走査で再試行する）/ abandoned（途中で諦めた）を返す。"""
     if kind == "totp":
         time.sleep(wait_for_totp_window(time.time()))
         value = vault.totp(item_id)
     else:
         value = item.username if kind == "username" else item.password
-    focused = tab_session.call(key, kind)
-    # focus した時点のオリジンをもう一度確認してから入力する
-    if not focused or not focused.get("focused") or not origin_allowed(focused["origin"], item.origins):
-        return False
-    cdp.send("Input.insertText", {"text": value}, key[0])
-    emit("filled", field=kind, origin=focused["origin"])
-    return True
+
+    def focus(index: int) -> dict | None:
+        # focus した時点のオリジンをもう一度確認してから入力する
+        focused = tab_session.call(key, kind, index)
+        if not focused or not focused.get("focused") or not origin_allowed(focused["origin"], item.origins):
+            return None
+        return focused
+
+    focused = focus(0)
+    if focused is None:
+        return "skipped"
+    boxes = focused.get("boxes", 0)
+    if not boxes:
+        cdp.send("Input.insertText", {"text": value}, key[0])
+        emit("filled", field=kind, origin=focused["origin"])
+        return "filled"
+    # 1 桁ずつの欄の組。まとめて入れるとサイトの JS が 1 桁目の欄で 1 文字に切るので、桁ごとに focus して入れる
+    if boxes != len(value):
+        emit("fill-abandoned", field=kind, reason="digit-count-mismatch", boxes=boxes, digits=len(value))
+        return "abandoned"
+    for i, digit in enumerate(value):
+        if i > 0 and focus(i) is None:
+            tab_session.call(key, "clear-digits")
+            emit("fill-abandoned", field=kind, reason="digit-focus-lost", entered=i)
+            return "abandoned"
+        cdp.send("Input.insertText", {"text": digit}, key[0])
+    emit("filled", field=kind, origin=focused["origin"], boxes=boxes)
+    return "filled"
 
 
 # --- items ----------------------------------------------------------------
