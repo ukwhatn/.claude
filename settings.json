@@ -223,6 +223,15 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/repeat-report.py\"",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUse": [
