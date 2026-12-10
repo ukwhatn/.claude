@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: 現在のセッション内容を別セッションが引き継げるハンドオフ文書に圧縮し、メモリディレクトリの 50_handoff.md に書き出す。/handoff 実行時、ユーザーがセッションの切替・引き継ぎを明示した時、compaction が近い時に使用。境界: 過去メモリの検索は findmem、知見の指示ファイル反映は update-inst。
+description: 現在のセッション内容を別セッションが引き継げるハンドオフ文書に圧縮し、メモリディレクトリの 50_handoff.md に書き出す。/handoff 実行時、ユーザーがセッションの切替・引き継ぎを明示した時、/session-restart の手順から使用。境界: 過去メモリの検索は findmem、知見の指示ファイル反映は update-inst。
 argument-hint: "次のセッションは何に使うか"
 ---
 
