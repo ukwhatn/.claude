@@ -70,17 +70,17 @@ Chrome拡張は複数profileの同時接続をサポートするが、Connected 
    - **ヘルパーを起動してから止めるまでは、スナップショットを作るツール（`browser_click`・`browser_navigate`・`browser_snapshot`・`browser_find` など）を使わない。** playwrightのスナップショットは、パスワード欄に入った値を伏せずに書き出し、`.playwright-mcp/` のファイルにも残す。クリックと遷移は `browser_evaluate`（ボタンを文言で探して `click()`、遷移は `location.href`）で行い、画面は `browser_take_screenshot` で確認する（パスワードは伏せ字で写る）
      - ヘルパーが動いている間は、PreToolUse hook（`hooks/browser-login-guard.py`）が、playwrightとchrome-devtoolsのツールのうちスナップショットを返さないもの以外を拒否する。動いているかは、実行記録（`~/.local/state/browser-login/run-*.json`）のpidが生きているかで判定する
      - ヘルパーは終了するとき（stop・パスキーの認証・時間切れ・例外・SIGINTのどれでも。SIGKILLを除く）、パスワードとTOTPの欄（1桁ずつの欄の組を含む）に残った値を空にする。ログインが進まないまま止めたあとにスナップショットを取っても、値は写らない
-   - OTPを1桁ずつの欄（`maxLength=1` の欄が並び、サイトのJSが隠れた本当の欄へ値を写す形）で受ける画面では、ヘルパーはTOTPの欄（`autocomplete=one-time-code` かOTP系の名前の欄）から、同じまとまりの1桁の欄をDOM順に集め、1桁ずつfocusとオリジンを確認して入れる。組への入力全体をTOTPの1回と数える。隠れた本当の欄には入れない（サイトのJSが桁の欄の値で上書きするため）。1桁ずつの欄の組は入力後のスクリーンショットにコードが平文で写るので、画面の確認は送信の後にする
+   - OTPを1桁ずつの欄（`maxLength=1` の欄が並び、サイトのJSが隠れた本当の欄へ値を写す形）で受ける画面では、ヘルパーはTOTPの欄（`autocomplete=one-time-code` かOTP系の名前の欄）から、同じまとまりの1桁の欄をDOM順に集め、1桁ずつfocusとオリジンを確認して入力する。組への入力全体をTOTPの1回と数える。隠れた本当の欄には入力しない（ヘルパーは見えている欄だけを対象にし、桁の欄に入力された値はサイトのJSが本当の欄へ写すため）。1桁ずつの欄の組は入力後のスクリーンショットにコードが平文で写るので、画面の確認は送信の後にする
    - このマシン用のパスキーが無いときも、ヘルパーは空の仮想認証器を入れる。サイトのパスキーの要求はすぐ失敗するので、サイトの「別の方法を試す」からパスワードに進む（仮想認証器が無いと、Chrome自体のパスキーのダイアログが出て、要求が保留のまま残る）
 4. 画面でログインの完了を確認したら、`browser-login stop --tab-mark <目印>` で終了させる。パスキーで認証したときと時間切れのときは、ヘルパーが自分で終了する
 
 状態と、そのときにすること:
 
-- `filled`（`field` が `username` / `password` / `totp`）: 値を入れた。次のボタンを押す。1桁ずつの欄の組に入れたときは `boxes` に欄の数が出る
+- `filled`（`field` が `username` / `password` / `totp`）: 値を入れた。次のボタンを押す。1桁ずつの欄の組に入力したときは `boxes` に欄の数が出る
 - `passkey-ready` / `passkey-asserted`: このマシン用のパスキーを入れた / 認証した
 - `origin-mismatch`: 入力欄のオリジンが、項目のURLのホストともそのサブドメインとも一致しないので入れなかった。正しいサイトなら、ユーザーに項目のURLの追加を頼む
 - `fill-skipped`: 欄を見つけたが入力の直前に確認できなかった
-- `fill-abandoned`（`reason` が `digit-count-mismatch` / `digit-focus-lost`）: 1桁ずつの欄の組で、欄の数とコードの桁数が合わない / 入力の途中で次の桁の欄をfocusできなかったので、入力をやめた（入れた桁は空にした）。TOTPはこのヘルパーではもう入れないので、送信せずに `browser-login stop` で止め、画面の欄の形を添えてユーザーに伝える
+- `fill-abandoned`（`reason` が `digit-count-mismatch` / `digit-focus-lost`）: 1桁ずつの欄の組で、欄の数とコードの桁数が合わない / 入力の途中で次の桁の欄をfocusできなかったので、入力を中止した（入力済みの桁は空にした）。このヘルパーはTOTPを再入力しないので、送信せずに `browser-login stop` で止め、画面の欄の形を添えてユーザーに伝える
 - `already-running` / `busy`: 同じタブで別のヘルパーが動いている / このマシンで同じパスキーを使うログインが動いている。終わるのを待つ
 - `tab-not-found` / `tab-ambiguous`: 目印の付いたタブが無い / 2つ以上ある
 - `token-missing` / `token-permissions` / `vault-not-unique` / `item-not-found` / `rate-limited`: ユーザーに伝えて止まる。再試行しない
