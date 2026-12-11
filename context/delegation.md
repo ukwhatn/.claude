@@ -24,16 +24,16 @@ taskboard の MCP の tool の使い方は `skills/taskboard/SKILL.md`、herdr C
 
 委譲先のモデルと effort は経路によらず用途で決め、毎回明示する。会話もpaneも `--model` と `--effort` で渡し（effort を省くとスクリプトが `effort_invalid` で止める。省いて起こすと user settings に保存された effort で動くため）、Agent toolは `model` パラメータで渡す。Agent toolは `model` を省略すると親セッションのモデルを継承し、調査1本に親と同じ大きいモデルを使うことになるため。親と同じモデルが必要だと判断したときは、そのモデル名を明示して判断を05_log.mdに書く。`model` の無いAgent tool呼び出しはPreToolUse hook（`hooks/agent-model-required.py`）が拒否する（`fork` は常に親モデルで動くので対象外）。
 
-codexの委譲先は `gpt-6.3-astra` を使う。公開の指標（Artificial Analysis Intelligence Index とタスクあたりの費用、2026-12時点）で、Claudeと同じ値を約4〜5分の1の費用で記録しているため（gpt-6.3-astra の xhigh は62・約$2.7、max は64・約$6.1。Claude Fable 5.2 の xhigh は62・約$15、max は64.5・約$27。Opus 5.5 の max は59・約$10）。codexの枠が週の単位で区切られているPC（`python3 ~/.claude/codex-usage.py --show` の `monthly` と `credits` が null で、`primary` がある）では、下の表でcodexの列に値がある委譲をcodexに振り、Claudeの枠はleadと、codexの列が「—」の委譲に回す。ファイルを書く委譲（表の実装の2行）は、codexを会話かpaneで起動できるときだけcodexに振り、できなければClaudeで行う（`codex exec` はworktreeを作らず、背景の実行の上限で打ち切られると書きかけの成果物が残るため）。月間の上限かcreditしか無いPCでは、委譲で使い切ると外部レビューまで止まるので、codexは外部レビューに温存し、委譲はClaudeで行う。委譲先を同時に6体以上起こす確認（`context/tool-claude-code.md`「委譲判断」）では、Claudeとcodexの枠の残量を並べ、一部をcodexに振る案を添えて聞く。振るときは下の「codexに委譲するとき」に従う。
+codexは外部レビューを含めて用途によらず `gpt-6.3-astra` を使い、ほかのcodexのモデルは使わない。公開の指標（Artificial Analysis Intelligence Index とタスクあたりの費用、2026-12時点）で、Claudeと同じ値を約4〜5分の1の費用で記録しているため（gpt-6.3-astra の xhigh は62・約$2.7、max は64・約$6.1。Claude Fable 5.2 の xhigh は62・約$15、max は64.5・約$27。Opus 5.5 の max は59・約$10）。codexの枠が週の単位で区切られているPC（`python3 ~/.claude/codex-usage.py --show` の `monthly` と `credits` が null で、`primary` がある）では、下の表でcodexの列に値がある委譲をcodexに振り、Claudeの枠はleadと、codexの列が「—」の委譲に回す。ファイルを書く委譲（表の実装の2行）は、codexを会話かpaneで起動できるときだけcodexに振り、できなければClaudeで行う（`codex exec` はworktreeを作らず、背景の実行の上限で打ち切られると書きかけの成果物が残るため）。月間の上限かcreditしか無いPCでは、委譲で使い切ると外部レビューまで止まるので、codexは外部レビューに温存し、委譲はClaudeで行う。委譲先を同時に6体以上起こす確認（`context/tool-claude-code.md`「委譲判断」）では、Claudeとcodexの枠の残量を並べ、一部をcodexに振る案を添えて聞く。振るときは下の「codexに委譲するとき」に従う。
 
-| 用途 | 会話・pane の Claude | codex（モデルの指定が無い行は `gpt-6.3-astra`） | Agent tool |
+| 用途 | 会話・pane の Claude | codex（`gpt-6.3-astra`） | Agent tool |
 |---|---|---|---|
 | 設計判断を含む実装・原因の分からない不具合の修正・文書生成・監督しない長時間の実行 | `opus`、effort `medium` | effort `high` | 会話かpaneで行う（ファイルを書く委譲はAgent toolを使わない） |
 | 受け入れ条件と変更箇所が指示書で決まっている実装（原因の分かった不具合の修正・既知パターンの適用・リネームや横展開） | `sonnet`、effort `medium` | effort `medium` | 同上 |
 | コードを書かない調査（コード内のファイル探し・ログ / テスト出力の読み取り・Web / 文書の収集と要約） | `sonnet` | effort `medium` | `model: "sonnet"`。コード内の探索は `subagent_type: "Explore"`、Web / 外部資料は `general-purpose` |
 | 複数観点のレビュー報告・freshな単発判定（結果をleadが検証する） | — | — | `model: "opus"` |
 | 前例のない難所・壁打ち・leadの判断と成果物の事後検証（advisor） | `fable` | effort `max` | `model: "fable"` |
-| 外部レビュー（別ベンダーのbias独立性が必要） | — | `gpt-6.1-sol`（`context/agent-cli-guide.md`） | — |
+| 外部レビュー（別ベンダーのbias独立性が必要） | — | effort `high`。不可逆な変更は `max`（`context/agent-cli-guide.md`） | — |
 
 codexのeffortは、上の指標の値と費用の伸びから決定した。`low`（43・約$0.39）は同じ費用の他のモデルより値が低いので使わない。`medium`（57・約$1.0）から `high`（61・約$1.95）までは値の伸びが大きく、`high` から `xhigh`（62・約$2.7）は値が1上がるだけで費用が約1.4倍になる。そのため判断を含む作業は `high` にし、`max` は頻度が低く見落としの損失が大きい用途に限る。`ultra`・`persistent` は指標の値が無いので使わない。codexで同じ問題に2回詰まったら、`medium` は `high` に、`high` は `max` に上げる。
 
