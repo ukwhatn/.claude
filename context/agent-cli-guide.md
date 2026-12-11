@@ -51,13 +51,13 @@ fable subagentはleadと同一ベンダーでbiasの独立性を持たないた�
 ```bash
 # 初回
 codex exec --dangerously-bypass-approvals-and-sandbox \
-  --model gpt-6.1-sol -c model_reasoning_effort="high" \
+  --model gpt-6.3-astra -c model_reasoning_effort="high" \
   -o "<出力先>/review.txt" "$(cat "<プロンプトファイル>")" \
   < /dev/null > "<出力先>/review.log" 2>&1
 
 # 2回目以降（初回のログの session id を指定して継続する）
 codex exec resume <SESSION_ID> --dangerously-bypass-approvals-and-sandbox \
-  --model gpt-6.1-sol -c model_reasoning_effort="high" \
+  --model gpt-6.3-astra -c model_reasoning_effort="high" \
   -o "<出力先>/review-2.txt" "$(cat "<プロンプトファイル>")" \
   < /dev/null > "<出力先>/review-2.log" 2>&1
 ```
@@ -67,12 +67,12 @@ codex exec resume <SESSION_ID> --dangerously-bypass-approvals-and-sandbox \
 
 ```bash
 # 初回
-codex exec --model gpt-6.1-sol -c model_reasoning_effort="high" \
+codex exec --model gpt-6.3-astra -c model_reasoning_effort="high" \
   -o "<出力先>/review.txt" "$(cat "<プロンプトファイル>")" \
   < /dev/null > "<出力先>/review.log" 2>&1
 
 # 2回目以降（初回のログの session id を指定して継続する）
-codex exec resume <SESSION_ID> --model gpt-6.1-sol -c model_reasoning_effort="high" \
+codex exec resume <SESSION_ID> --model gpt-6.3-astra -c model_reasoning_effort="high" \
   -o "<出力先>/review-2.txt" "$(cat "<プロンプトファイル>")" \
   < /dev/null > "<出力先>/review-2.log" 2>&1
 ```
@@ -83,7 +83,7 @@ codex exec resume <SESSION_ID> --model gpt-6.1-sol -c model_reasoning_effort="hi
 
 起動後はAGENTS.md「バックグラウンドプロセス」に従い、進んでいる証拠を確認する。確実に短く終わる確認だけは、`--json "<プロンプト>" < /dev/null 2>/dev/null | jq -r 'select(.type=="item.completed" and .item.type=="agent_message") | .item.text'` の前景実行でよい。
 
-- `-c model_reasoning_effort` は既定値に依存せず明示する。不可逆な変更（認証・secret・migration・データ削除・対外公開）のレビューは `xhigh` にする<!-- publish:omit -->（モデルと effort の比較は details「モデル選択」）<!-- /publish:omit -->。`gpt-5.6-sol-medium` のような合成slugはcodexには存在しない（cursor側の表記）
+- `-c model_reasoning_effort` は既定値に依存せず明示する。不可逆な変更（認証・secret・migration・データ削除・対外公開）のレビューは `max` にする<!-- publish:omit -->（モデルと effort の比較は details「モデル選択」）<!-- /publish:omit -->。`gpt-5.6-sol-medium` のような合成slugはcodexには存在しない（cursor側の表記）
 <!-- publish:omit -->
 - sandboxを使わずに起動する（`--dangerously-bypass-approvals-and-sandbox`）。sandboxはネットワークを止めるので、レビュー中にcodexが依存を取りに行くコマンド（テスト前の依存確認など）を流すと途中で切れ、依存が半端に消えた作業ツリーが残る。指定を省くと、`~/.codex/config.toml` で信頼済みのディレクトリかどうかでsandboxが変わり、挙動が起動場所で揺れる
 - 書き込みの制限が無いので、起動はレビュー対象のworktreeか作業ツリーの外（メモリディレクトリ）で行い、ほかの作業が使う本体のチェックアウトでは起動しない。プロンプトには「ファイルを編集しない」と書く
