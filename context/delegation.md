@@ -14,7 +14,7 @@ taskboard の MCP の tool の使い方は `skills/taskboard/SKILL.md`、herdr C
 |---|---|
 | **委譲先自身がファイルを書く**（実装・ファイル生成・issueやレポートの作成） | **会話**（`bin/taskboard-delegate.sh`）。使えなければ **pane**（`bin/herdr-delegate.sh`） |
 | **委譲先はファイルを書かず、結果をleadに返す**（`Explore` による探索、複数観点のレビュー報告、freshな単発判定） | Agent tool |
-| codex に振る（外部レビュー・ユーザーが指示した調査） | pane（`bin/herdr-delegate.sh --kind codex`） |
+| codex に振る（下の「モデルの選択」の codex の列） | pane（`bin/herdr-delegate.sh --kind codex`）。pane を使用できなければ、lead が背景で実行する `codex exec`（`context/agent-cli-guide.md`「基本コマンド」の形。続きは `codex exec resume`）。taskboard の会話（`session_start` の `kind: codex`）は、下の「codexに委譲するとき」の確認をしてから使う |
 
 書き込みの有無で切るのは、中断したときに失われるものが違うため。`Explore` は書き込み不可なので、中断しても再実行すれば同じ結論に戻れる。ファイルを書く委譲が中断すると、書きかけの作業文脈が失われ、成果物が不完全な状態でディスクに残る（どこまで書けているかをleadが読み直して判断することになる）。会話とpaneなら、委譲先が利用枠の上限に当たっても、戻ったときに続きから再開する（会話は taskboard が続きを送り、pane は Claude Code の `autoContinueAtUsageLimit` が続ける）。
 
@@ -24,17 +24,18 @@ taskboard の MCP の tool の使い方は `skills/taskboard/SKILL.md`、herdr C
 
 委譲先のモデルと effort は経路によらず用途で決め、毎回明示する。会話もpaneも `--model` と `--effort` で渡し（effort を省くとスクリプトが `effort_invalid` で止める。省いて起こすと user settings に保存された effort で動くため）、Agent toolは `model` パラメータで渡す。Agent toolは `model` を省略すると親セッションのモデルを継承し、調査1本に親と同じ大きいモデルを使うことになるため。親と同じモデルが必要だと判断したときは、そのモデル名を明示して判断を05_log.mdに書く。`model` の無いAgent tool呼び出しはPreToolUse hook（`hooks/agent-model-required.py`）が拒否する（`fork` は常に親モデルで動くので対象外）。
 
-委譲は基本Claudeで行い、codexは別ベンダーであること自体が要件になる用途（外部レビュー）に温存する。PCによってはcodexの枠が月間のcredit上限しか無く、調査で使い切ると外部レビューまで止まるため。コードを書かない調査をcodexに振るのは、ユーザーが指示したときだけにする。枠に余裕があっても、Claudeで足りる委譲をcodexに振らない。委譲先を同時に6体以上起こす確認（`context/tool-claude-code.md`「委譲判断」）では、Claudeとcodexの枠の残量を並べ、一部をcodexに振る案を添えて聞く。振るときは下の「codexに委譲するとき」に従う。
+codexの委譲先は `gpt-6.3-astra` を使う。公開の指標（Artificial Analysis Intelligence Index とタスクあたりの費用、2026-12時点）で、Claudeと同じ値を約4〜5分の1の費用で記録しているため（gpt-6.3-astra の xhigh は62・約$2.7、max は64・約$6.1。Claude Fable 5.2 の xhigh は62・約$15、max は64.5・約$27。Opus 5.5 の max は59・約$10）。codexの枠が週の単位で区切られているPC（`python3 ~/.claude/codex-usage.py --show` の `monthly` と `credits` が null で、`primary` がある）では、下の表でcodexの列に値がある委譲をcodexに振り、Claudeの枠はleadと、codexの列が「—」の委譲に回す。月間の上限かcreditしか無いPCでは、委譲で使い切ると外部レビューまで止まるので、codexは外部レビューに温存し、委譲はClaudeで行う。委譲先を同時に6体以上起こす確認（`context/tool-claude-code.md`「委譲判断」）では、Claudeとcodexの枠の残量を並べ、一部をcodexに振る案を添えて聞く。振るときは下の「codexに委譲するとき」に従う。
 
-| 用途 | 会話・pane の Claude | Agent tool |
-|---|---|---|
-| 設計判断を含む実装・原因の分からない不具合の修正・文書生成・監督しない長時間の実行 | `opus`、effort `medium` | 会話かpaneで行う（ファイルを書く委譲はAgent toolを使わない） |
-| 受け入れ条件と変更箇所が指示書で決まっている実装（原因の分かった不具合の修正・既知パターンの適用・リネームや横展開） | `sonnet`、effort `medium` | 同上 |
-| コードを書かない調査（コード内のファイル探し・ログ / テスト出力の読み取り・Web / 文書の収集と要約） | `sonnet` | `model: "sonnet"`。コード内の探索は `subagent_type: "Explore"`、Web / 外部資料は `general-purpose` |
-| 複数観点のレビュー報告・freshな単発判定（結果をleadが検証する） | — | `model: "opus"` |
-| 前例のない難所・壁打ち | `fable` | `model: "fable"` |
-| 外部レビュー（別ベンダーのbias独立性が必要） | paneの `--kind codex` | —（`context/agent-cli-guide.md`） |
-| コードを書かない調査をユーザーの指示でcodexに振る | paneの `--kind codex` | — |
+| 用途 | 会話・pane の Claude | codex（モデルの指定が無い行は `gpt-6.3-astra`） | Agent tool |
+|---|---|---|---|
+| 設計判断を含む実装・原因の分からない不具合の修正・文書生成・監督しない長時間の実行 | `opus`、effort `medium` | effort `high` | 会話かpaneで行う（ファイルを書く委譲はAgent toolを使わない） |
+| 受け入れ条件と変更箇所が指示書で決まっている実装（原因の分かった不具合の修正・既知パターンの適用・リネームや横展開） | `sonnet`、effort `medium` | effort `medium` | 同上 |
+| コードを書かない調査（コード内のファイル探し・ログ / テスト出力の読み取り・Web / 文書の収集と要約） | `sonnet` | effort `medium` | `model: "sonnet"`。コード内の探索は `subagent_type: "Explore"`、Web / 外部資料は `general-purpose` |
+| 複数観点のレビュー報告・freshな単発判定（結果をleadが検証する） | — | — | `model: "opus"` |
+| 前例のない難所・壁打ち・leadの判断と成果物の事後検証（advisor） | `fable` | effort `max` | `model: "fable"` |
+| 外部レビュー（別ベンダーのbias独立性が必要） | — | `gpt-6.1-sol`（`context/agent-cli-guide.md`） | — |
+
+codexのeffortは、上の指標の値と費用の伸びから決定した。`low`（43・約$0.39）は同じ費用の他のモデルより値が低いので使わない。`medium`（57・約$1.0）から `high`（61・約$1.95）までは値の伸びが大きく、`high` から `xhigh`（62・約$2.7）は値が1上がるだけで費用が約1.4倍になる。そのため判断を含む作業は `high` にし、`max` は頻度が低く見落としの損失が大きい用途に限る。`ultra`・`persistent` は指標の値が無いので使わない。codexで同じ問題に2回詰まったら、`medium` は `high` に、`high` は `max` に上げる。
 
 Sonnetにコードを書かせるのは、指示書に受け入れ条件と、変更を確認するコマンド（テスト・型検査・ビルド）があるときだけにする。Sonnetは手順と完了条件が具体的な作業ではOpusと同じ結果をより安く出すが、曖昧な問題では読み違えやすく、leadが誤った前提で進むため。コードを書く委譲にはeffort `low` を使わない（変更を確認せずに完了と報告しやすくなる）。調査の報告は一次ソースと突き合わせてから採用する（`context/tool-claude-code.md`「委譲後の実務」）。sonnetで同じ問題に2回詰まったらopusで、opusのmediumで2回詰まったらeffort `high` かfableで委譲し直す。
 
@@ -174,7 +175,10 @@ user-level設定の変更は同じターン内でcommit・pushまで完了させ
 
 いつ振るかは「モデルの選択」に従う。ここはcodexに振ると決めた後の差分。
 
-- MCPを使う作業は、承認バイパスで起動するpane（本スクリプト）で行う。`codex exec --sandbox read-only` ではMCPツールを呼び出せない
+- taskboard の会話（`session_start` の `kind: codex`）で起動したら、最初のターンが応答したことを `session_history` で確認する。taskboard は自分で検証したバージョンの codex で会話を起動し、codex の自動更新に追従しないことがある。そのバージョンに提供されていないモデルを指定すると、最初のターンが返事なしで終わり、エラーの本文（`model_not_found`）は taskboard の履歴に残らず、codex の記録（`~/.codex/sessions/` の `task_complete`）にだけ残る。そのときは pane か `codex exec` に移る
+- codexでは Claude Code の hook（スキルの発動・PR の提出前の確認・文章の検査を強制する関門）が動かない。指示書に、作業で使うスキル（`$writing-code`・`$commit`・`$self-review`・`$create-draft-pr`・`$writing-prose` のうち当たるもの）を名指しで記載する
+- 指示書に、別のエージェント（codex の multi-agent、`claude`・`codex`・`cursor-agent` の起動）を使わないことを記載する（委譲はleadから委譲先の2段までにするため。`context/tool-claude-code.md`「委譲判断」）
+- MCPを使う作業は、承認バイパスで起動する（paneは本スクリプトが付ける。`codex exec` は `--dangerously-bypass-approvals-and-sandbox` を付ける）。`codex exec --sandbox read-only` ではMCPツールを呼び出せない
 - codexが使うMCPは `~/.codex/config.toml` にマシンごとに設定する（手順は `context/multi-agent-setup.md`「CodexにMCPサーバーを足す」）。委譲する前に、codexから実際にツールを1回呼んで使えることを確認する。設定の一覧に出ていることでは確認したことにならない
 - 同じMCPサーバーでも、codexから見えるツール名がClaudeと違うことがある。Claude向けに書いた指示書を流用するときは、ツール名をcodex側で確認した名前に修正する
 - 完了の通知と問い合わせは `herdr agent prompt` でleadのpane ID宛てに送る（codexにSendMessageは無い）。ヘッダが宛先を案内するので、指示書には宛先を書かない
