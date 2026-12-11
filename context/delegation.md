@@ -14,7 +14,7 @@ taskboard の MCP の tool の使い方は `skills/taskboard/SKILL.md`、herdr C
 |---|---|
 | **委譲先自身がファイルを書く**（実装・ファイル生成・issueやレポートの作成） | **会話**（`bin/taskboard-delegate.sh`）。使えなければ **pane**（`bin/herdr-delegate.sh`） |
 | **委譲先はファイルを書かず、結果をleadに返す**（`Explore` による探索、複数観点のレビュー報告、freshな単発判定） | Agent tool |
-| codex に振る（下の「モデルの選択」の codex の列） | pane（`bin/herdr-delegate.sh --kind codex`）。pane を使用できなければ、lead が背景で実行する `codex exec`（`context/agent-cli-guide.md`「基本コマンド」の形。続きは `codex exec resume`）。taskboard の会話（`session_start` の `kind: codex`）は、下の「codexに委譲するとき」の確認をしてから使う |
+| codex に振る（下の「モデルの選択」の codex の列） | 会話（`session_start` の `kind: codex`。下の「codexに委譲するとき」の確認をしてから使う）か pane（`bin/herdr-delegate.sh --kind codex`）。ファイルを書かない委譲（調査・advisor）に限り、lead が背景で実行する `codex exec` でもよい（`context/agent-cli-guide.md`「基本コマンド」の形。続きは `codex exec resume` に初回と同じフラグを付ける） |
 
 書き込みの有無で切るのは、中断したときに失われるものが違うため。`Explore` は書き込み不可なので、中断しても再実行すれば同じ結論に戻れる。ファイルを書く委譲が中断すると、書きかけの作業文脈が失われ、成果物が不完全な状態でディスクに残る（どこまで書けているかをleadが読み直して判断することになる）。会話とpaneなら、委譲先が利用枠の上限に当たっても、戻ったときに続きから再開する（会話は taskboard が続きを送り、pane は Claude Code の `autoContinueAtUsageLimit` が続ける）。
 
@@ -24,7 +24,7 @@ taskboard の MCP の tool の使い方は `skills/taskboard/SKILL.md`、herdr C
 
 委譲先のモデルと effort は経路によらず用途で決め、毎回明示する。会話もpaneも `--model` と `--effort` で渡し（effort を省くとスクリプトが `effort_invalid` で止める。省いて起こすと user settings に保存された effort で動くため）、Agent toolは `model` パラメータで渡す。Agent toolは `model` を省略すると親セッションのモデルを継承し、調査1本に親と同じ大きいモデルを使うことになるため。親と同じモデルが必要だと判断したときは、そのモデル名を明示して判断を05_log.mdに書く。`model` の無いAgent tool呼び出しはPreToolUse hook（`hooks/agent-model-required.py`）が拒否する（`fork` は常に親モデルで動くので対象外）。
 
-codexの委譲先は `gpt-6.3-astra` を使う。公開の指標（Artificial Analysis Intelligence Index とタスクあたりの費用、2026-12時点）で、Claudeと同じ値を約4〜5分の1の費用で記録しているため（gpt-6.3-astra の xhigh は62・約$2.7、max は64・約$6.1。Claude Fable 5.2 の xhigh は62・約$15、max は64.5・約$27。Opus 5.5 の max は59・約$10）。codexの枠が週の単位で区切られているPC（`python3 ~/.claude/codex-usage.py --show` の `monthly` と `credits` が null で、`primary` がある）では、下の表でcodexの列に値がある委譲をcodexに振り、Claudeの枠はleadと、codexの列が「—」の委譲に回す。月間の上限かcreditしか無いPCでは、委譲で使い切ると外部レビューまで止まるので、codexは外部レビューに温存し、委譲はClaudeで行う。委譲先を同時に6体以上起こす確認（`context/tool-claude-code.md`「委譲判断」）では、Claudeとcodexの枠の残量を並べ、一部をcodexに振る案を添えて聞く。振るときは下の「codexに委譲するとき」に従う。
+codexの委譲先は `gpt-6.3-astra` を使う。公開の指標（Artificial Analysis Intelligence Index とタスクあたりの費用、2026-12時点）で、Claudeと同じ値を約4〜5分の1の費用で記録しているため（gpt-6.3-astra の xhigh は62・約$2.7、max は64・約$6.1。Claude Fable 5.2 の xhigh は62・約$15、max は64.5・約$27。Opus 5.5 の max は59・約$10）。codexの枠が週の単位で区切られているPC（`python3 ~/.claude/codex-usage.py --show` の `monthly` と `credits` が null で、`primary` がある）では、下の表でcodexの列に値がある委譲をcodexに振り、Claudeの枠はleadと、codexの列が「—」の委譲に回す。ファイルを書く委譲（表の実装の2行）は、codexを会話かpaneで起動できるときだけcodexに振り、できなければClaudeで行う（`codex exec` はworktreeを作らず、背景の実行の上限で打ち切られると書きかけの成果物が残るため）。月間の上限かcreditしか無いPCでは、委譲で使い切ると外部レビューまで止まるので、codexは外部レビューに温存し、委譲はClaudeで行う。委譲先を同時に6体以上起こす確認（`context/tool-claude-code.md`「委譲判断」）では、Claudeとcodexの枠の残量を並べ、一部をcodexに振る案を添えて聞く。振るときは下の「codexに委譲するとき」に従う。
 
 | 用途 | 会話・pane の Claude | codex（モデルの指定が無い行は `gpt-6.3-astra`） | Agent tool |
 |---|---|---|---|
