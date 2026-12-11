@@ -80,6 +80,7 @@ reviewerは計画レビューから実装レビューまで存続させてよい
 - codex の gpt-6-astra: レビューには使わない
   - 上の比較で検出数が gpt-6.1-sol と同じで、費用が4〜6倍だった
   - `~/.codex/config.toml` の既定のモデルが gpt-6-astra だと、`--model` を省いた起動（`resume` を含む）がこの費用で動く
+- codex の gpt-6.3-astra: レビューでは測っていない。測り直すまで、レビューの標準は gpt-6.1-sol のままにする（公開の指標はレビューの検出数を測っていないため）。委譲先としての使い方は `context/delegation.md`「モデルの選択」
 - codex の gpt-6-luna: レビューには使わない
   - 同じ比較で検出は5件中1〜2件で、検査が抜けるバグを Recommended に下げた
 - cursor `--model gpt-5.6-sol-medium`（合成slug）: fallback時の標準
