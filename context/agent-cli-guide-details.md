@@ -69,6 +69,8 @@ reviewerは計画レビューから実装レビューまで存続させてよい
 
 codexは用途によらず `gpt-6.3-astra` を使い、ほかのcodexのモデル（gpt-6.1-sol・gpt-6-astra・gpt-6-luna など）は使わない。codexでの実在は `~/.codex/models_cache.json` の slug で確認する（このファイルはcodexのバージョンの間で共有され、最後に取得したバージョンの一覧で上書きされる）。effortの根拠は `context/delegation.md`「モデルの選択」。
 
+下のレビューのeffortは公開の指標から決めたもので、レビューでの検出数は測っていない（公開の指標はレビューの検出数を測らない）。codexのモデルが入れ替わったら、既知のバグを埋めた差分を各設定に2回ずつレビューさせて検出数・所要時間・費用を測り、この節を更新する。
+
 - codex `--model gpt-6.3-astra -c model_reasoning_effort="high"`: レビューの標準
 - codex `--model gpt-6.3-astra -c model_reasoning_effort="max"`: 不可逆な変更（認証・secret・migration・データ削除・対外公開）のレビュー。頻度が低く見落としの損失が大きいため
 - cursor `--model gpt-5.6-sol-medium`（合成slug）: fallback時の標準（cursorに gpt-6.3-astra があるかは確認していない。`agent --list-models` で確認できる）

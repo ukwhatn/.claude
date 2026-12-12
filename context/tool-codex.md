@@ -36,7 +36,7 @@ AGENTS.md末尾の `@CLAUDE.local.md` は展開されないので、セッショ
 
 `bin/herdr-delegate.sh` はherdr CLIを呼び出すシェルスクリプトなので、Codexからも同じ引数で呼び出せる。`bin/taskboard-delegate.sh`（taskboard の会話）は使わない（委譲先の完了を taskboard が lead の taskboard の会話に入れるので、Codex の lead には届かない）。規則は `~/.claude/context/delegation.md` が真実源で、委譲すると決めた時点でReadする。ここに書くのはCodex固有の差分だけ。
 
-- Herdrのpane内で動いているか（`HERDR_ENV=1` かどうか）で分岐する。pane内ならpane委譲を使う。pane外ではスクリプトが `not_in_herdr` を返し、CodexにはAgent toolが無いので、上のツール対応表に従って逐次実行で進める
+- Herdrのpane内で動いているか（`HERDR_ENV=1` かどうか）で分岐する。pane内ならpane委譲を使う。pane外ではスクリプトが `not_in_herdr` を返すので、上のツール対応表の「サブエージェント委譲」の行に従う（Codex の subagent は既定で有効）
 - `--lead-name` は渡さない。CodexはClaude CodeのListAgentsに現れないため、この名前を渡すと委譲先が届かない宛先へ問い合わせることになる。省略すれば、委譲先へはpane経由の連絡方法だけが案内される
 - 委譲先とのやり取りは `herdr agent prompt <name> "<メッセージ>"` で行う（CodexにはSendMessageが無い）。往復が予想される委譲はtabを残す
 
