@@ -22,7 +22,7 @@ AGENTS.md末尾の `@CLAUDE.local.md` は展開されないので、セッショ
 
 | 指示ファイル上の表記 | Codexでの実現手段 |
 |---|---|
-| AskUserQuestion（選択肢提示質問） | 使わない（`request_user_input` も同じ）。AGENTS.md「確認が必要なもの」の質問の出し方のとおり文書で問う（`context/decision-docs.md`） |
+| AskUserQuestion（選択肢提示質問） | 使わない（`request_user_input` と、gpt-6.3-astra に渡される `request_user_input_async` も同じ）。AGENTS.md「確認が必要なもの」の質問の出し方のとおり文書で問う（`context/decision-docs.md`） |
 | Edit / Writeツール | apply_patch（`cat >>` / heredocを使わない意図＝ファイル状態追跡の維持は同じ） |
 | EnterWorktree / ExitWorktree | `git worktree add <path> -b feature/<issue_num>-<title-kebab>` / `git worktree remove <path>` を直接実行する。ブランチ名を直接指定できるので、`context/worktree-guide.md` の改名フローは不要。コミット保全・競合回避の原則は同ガイドに従う |
 | Skillツール / `/skill-name` | `$skill-name` の明示発動、またはdescriptionによる暗黙発動 |

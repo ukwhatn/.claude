@@ -6,7 +6,7 @@
 
 - 人の判断を待つ問い（「〜でよいでしょうか」「A と B のどちらにしますか」）を、返答の文だけに書いてターンを終えない
   - 文書を読んで決める判断（計画の承認・設計の選択・2 問以上）は、下の型で文書を書き、`doc_publish` の `questions` と本文の印 `<!-- ask: q1 -->` で問う。会話は止まらない
-  - 答えが出るまで先へ進めない判断も文書で問い、`AskUserQuestion`（codex は `request_user_input`）は使わない。問いを出したら、答えに依存しない作業を進めるか、ターンを終えて回答を待つ（`hooks/ask-gate.py` が AskUserQuestion を拒否する）
+  - 答えが出るまで先へ進めない判断も文書で問い、`AskUserQuestion`（codex は `request_user_input` と `request_user_input_async`）は使わない。問いを出したら、答えに依存しない作業を進めるか、ターンを終えて回答を待つ（`hooks/ask-gate.py` が AskUserQuestion を拒否する）
   - taskboard に結ばれていない会話は、メモリディレクトリに下の型で文書を書き、返答にそのパスと決めてほしいことを書く
 - taskboard に結ばれた lead の会話では、文書も質問も出さずに問いの文でターンを終えると、taskboard の Stop hook が 1 回差し戻す
 - 判断を含む報告は文書に載せ、返答には結論・文書の題・決めてほしいことだけを書く。判断を含まない報告は返答に書く
