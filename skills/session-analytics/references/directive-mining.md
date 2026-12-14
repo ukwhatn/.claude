@@ -14,7 +14,6 @@
 
 - **集計モード（SKILL.md本体）**: データ源は同じ。定量シグナルも欲しい場合は先に集計モードを回して突き合わせる
 - **instructions-audit**: 指示ファイル自体の静的品質をrubricで見る。本スキルは実データ（ユーザーが何を言ったか）から見る
-- **Phase 0-5（@context/workflow-rules.md）**: 本スキルは調査タスクでありPhase 0-5の適用対象外。分析結果を残す場合は @context/memory-file-formats.mdの構造に従う
 
 ## ワークフロー
 
@@ -133,5 +132,4 @@ Step 6: taskboard に HTML で publish
 ## 既存設定への参照
 
 - @context/claude-customization-guide.md（知識の置き場所判定・hookへの格上げ基準）
-- @context/workflow-rules.md（Phase 0-5・完了報告の型）
 - @context/memory-file-formats.md（分析結果を残す場合の構造）

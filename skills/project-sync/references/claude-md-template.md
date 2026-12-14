@@ -10,7 +10,6 @@ project-sync の手順3（更新提案）と手順5（反映）で使う。
 # <PJ名>
 
 ## 変数
-MEMORY_DIR=<path>
 BASE_BRANCH=<branch>
 
 ## 品質チェック
@@ -47,7 +46,7 @@ BASE_BRANCH=<branch>
 ## 書かない内容
 
 - サブエージェント呼び出しの強制（「quality-checker / pr-reviewer を必ず呼び出せ」等）。user-level の `~/.claude/context/tool-claude-code.md`「委譲判断」と重複・矛盾するため
-- Phase 0-5 の再定義。user-level の `context/workflow-rules.md` に任せる
+- 全案件に共通する作業手順。ここには案件固有の差分だけを書く
 - 「こまめに」「必ず」等の強制表現の多用。理由が書いてあれば足り、多用すると適用しすぎを招く
 
 ## 更新提案の書式

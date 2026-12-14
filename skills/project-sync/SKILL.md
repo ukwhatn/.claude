@@ -35,7 +35,7 @@ PJ の CLAUDE.md（と行数）、`.claude/`・`.claude/rules/`・`docs/` の構
 | 項目 | 確認内容 |
 |------|---------|
 | CLAUDE.md のサイズ | 肥大せず簡潔か |
-| 変数定義 | MEMORY_DIR, BASE_BRANCH があるか |
+| 変数定義 | 案件で必要な BASE_BRANCH などがあるか |
 | 品質チェック | lint/format/typecheck/test コマンドがあるか |
 | 検証方針 | ローカル起動・テスト・E2E・スクショ・期待出力の指針があるか |
 | レビュー方針 | critical 不変条件・検証境界・エラーハンドリング方式・却下類型があるか（無ければ追加を提案） |

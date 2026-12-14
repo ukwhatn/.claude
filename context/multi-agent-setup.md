@@ -53,6 +53,9 @@ mkdir -p ~/.agents && ln -sfn ~/.claude/skills ~/.agents/skills
 
 ```toml
 project_doc_fallback_filenames = ["CLAUDE.md"]
+# 630k 以上に対応するモデルで Claude Code の自動要約開始に合わせる
+model_context_window = 630000
+model_auto_compact_token_limit = 567000
 # --model を省いた起動（resume を含む）の既定。選択の根拠は context/agent-cli-guide-details.md「モデル選択」
 model = "gpt-6.3-astra"
 model_reasoning_effort = "medium"
@@ -76,7 +79,7 @@ codex exec --sandbox read-only --skip-git-repo-check < /dev/null \
   'ツールを使わず即答。1) グローバル指示の最後のセクション見出しを原文で 2) skill `worktree-audit` は見えるか'
 ```
 
-AGENTS.md末尾の見出し（`## マシンローカル設定`）が返れば全文注入、`worktree-audit`（`~/.codex/skills` に無いskill）が見えれば `~/.agents/skills` 経由が機能している。
+AGENTS.md末尾の見出し（`## 文章とスキル`）が返れば全文注入、`worktree-audit`（`~/.codex/skills` に無いskill）が見えれば `~/.agents/skills` 経由が機能している。
 
 `bin/herdr-delegate.sh` も3台へ配布されるが、herdr本体のバージョンが古いと依存コマンドが欠けている可能性がある。symlinkの存在確認と同じく、コマンドの実在は別途確認が必要。スクリプトが依存しているのは次のサブコマンド・オプション:
 

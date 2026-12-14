@@ -98,5 +98,5 @@ description: <何をするか>。<いつ使うか>。境界: <使わない条件
 
 ### Step 6: コミット
 
-- user-level（`~/.claude/skills/`）に作ったら、そのターンで `/commit --push` を実行する（AGENTS.md「コミット・ブランチ・PR」）
+- user-level の変更も、commit と push は承認範囲内で行う。
 - project-level に作ったら、`/commit` の直コミット可否の判定に従う

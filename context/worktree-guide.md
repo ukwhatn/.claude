@@ -5,7 +5,7 @@ worktreeの作成・ブランチ命名・片付け・並列bg sessionの手順�
 ## 前提（settings.json設定済み）
 
 `worktree.bgIsolation: "none"` / `worktree.baseRef: "fresh"` を設定済み。
-- `bgIsolation: "none"` はbg sessionの自動worktree隔離を抑止する設定。これによりbg sessionは元repoのworking directoryで起動し、元repoの `.local/memory/` に直接アクセスできる（隔離されると到達不能になるため必要）
+- `bgIsolation: "none"` の場合、bg session は元の作業ディレクトリで起動する。
 - 副作用: 並列bg sessionが同じファイルを編集すると競合する。これは「コード編集を伴う作業では明示的にEnterWorktreeを呼ぶ」運用で回避する（foreground/bg session共通）
 
 ## worktree作成とブランチ命名フロー（新規ブランチの場合）
@@ -56,5 +56,5 @@ baseRefは `fresh`（origin/<default-branch> 起点）。PJ CLAUDE.mdの `BASE_B
 ## 並列bg sessionの指針
 
 - 各bg sessionが自分でEnterWorktreeを呼べば、作業ディレクトリ上での同時編集競合は回避できる（注: 別ブランチで同じファイルを編集すれば、後続のmerge/rebase/PR統合時には別途競合し得る）
-- 各bg sessionは独立して起動され（`claude agents` のAgent Viewからdispatch等）、自分でPhase 0を実施して自分の `.local/memory/YYMMDD_<context_name>/` を作るため、`05_log.md` は自然に別ファイルで競合しない
+- 並列作業では成果物の担当と出力先を分け、互いに上書きしない。
 - **共有リソース（開発サーバー・DB・ブラウザ自動化）を使う検証は、開始前に使用中かを機械的に確認する**（ポートの占有・プロセスの生存）。使用中なら他セッションが検証中と判断して開始を控える。worktreeを分けても、ローカルの検証環境は分かれない

@@ -1,7 +1,6 @@
 # <プロジェクト名>
 
 ## 変数
-MEMORY_DIR=.local/
 BASE_BRANCH=develop
 
 ## 品質チェック

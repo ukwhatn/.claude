@@ -23,7 +23,7 @@ allowed-tools: Bash(uv run:*), Bash(python3:*), Read
 
 - **update-inst**: 本skillは統計と示唆を出すだけで、指示ファイルへの反映は行わない（適用は`/update-inst`・`/instructions-audit`に委ねる）
 - **findmem**: メモリディレクトリ(`.local/memory/`, `.local/issues/`)のテキスト検索。本skillはそれとは別データソース（生セッションログ）を扱う
-- **メモリディレクトリ**: 分析結果を保存する場合は@context/memory-file-formats.mdの既存構造（`${MEMORY_DIR}/memory/YYMMDD_<context>/`）に従う
+- 分析の結果は必要に応じてタスクの文書か指定された提出先へまとめる。
 
 ## ワークフロー
 

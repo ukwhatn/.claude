@@ -14,7 +14,7 @@ AGENTS.md・skills・context内の `@path` 参照はClaude Codeのimport記法�
 | `@references/<file>.md`（スキル内） | そのスキルのディレクトリ配下 `references/<file>.md` |
 | PJ CLAUDE.md | 各プロジェクトルートの `CLAUDE.md`（AGENTS.md不在時は `~/.codex/config.toml` の `project_doc_fallback_filenames` で自動読込） |
 
-AGENTS.md末尾の `@CLAUDE.local.md` は展開されないので、セッション開始時に `~/.claude/CLAUDE.local.md` が存在すれば自分でReadする。AGENTS.mdの「Read when」に挙がったファイルは、Codexでも同じ条件でReadする。
+マシン固有の情報が必要な場合に限り ~/.claude/CLAUDE.local.md の該当箇所を参照する。
 
 ## ツール対応表
 

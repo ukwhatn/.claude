@@ -1,6 +1,6 @@
 ---
 name: self-review
-description: 自分の PR の提出前の確認。人のレビュアーが付けそうな指摘（質問・言い回し・別件の依頼を含む）を、PR を作る前と Ready・レビュー依頼の前に検出し切り、通過を記録する（hooks/pr-gate.py がこの記録を見る）。「セルフレビューして」「消し忘れがないか確認して」「diff を徹底チェックして」等の依頼時、/create-draft-pr の手順から、PR のブランチへ push する前に使用。境界: 他者 PR のレビューは pr-review、コードベース全体は codebase-review。
+description: 自分の PR 作成・更新・Ready・レビュー依頼や PR ブランチへの push の前に、変更内容と説明を確認する。
 allowed-tools: Read, Grep, Glob, Bash(git:*), Bash(rg:*), Bash(gh:*), Bash(python3:*)
 ---
 
@@ -86,6 +86,7 @@ gh pr view <n> --json headRefOid,baseRefName,title,body,isDraft,statusCheckRollu
 
 対応する候補が残っていれば修正して、A1 から回し直す。回す回数と打ち切りの条件は `context/agent-cli-guide.md`「レビューループ」に従う。上限で残った指摘と、新しい機構（テーブル・状態・運用手順）を伴う修正は、ユーザーの判断に回す。
 
+<!-- publish:omit -->
 ## 通過の記録
 
 A は A3・A4 で残した候補への対応が済み、A1・A2・A5 の指摘が0件になったら、B は確認 B の指摘が0件になったら記録する。hook（`hooks/pr-gate.py`）は、同じリポジトリ・head・base・タイトル・本文の記録があるときだけ、PR の作成・push・本文の更新（A）と、Ready・レビュー依頼（B）を通す。
@@ -98,6 +99,8 @@ python3 ~/.claude/hooks/pr-gate.py record --stage B --pr <owner/repo#番号> --o
 ```
 
 記録の後に head・タイトル・本文を変えたら、記録は合わなくなる。変えた分を確認し直して記録し直す。
+
+<!-- /publish:omit -->
 
 ## 報告
 
