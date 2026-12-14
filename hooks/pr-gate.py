@@ -115,6 +115,7 @@ def gh_json(args: list[str], cwd: str | None = None):
 
 
 def git(cwd: str, *args: str) -> str:
+    require_dir(cwd)
     return run(["git", "-C", cwd, *args]).strip()
 
 
@@ -286,35 +287,99 @@ def without_heredoc_bodies(command: str) -> str:
     return "\n".join(kept)
 
 
-def without_comments(command: str) -> str:
-    """シェルのコメントを外す。`#` がコメントになるのは引用符の外で語の先頭にあるときだけ（shlex は語の途中も外す）。"""
-    kept, quote, index = [], "", 0
-    while index < len(command):
+PLACEHOLDER = re.compile("\x01([ud])([A-Za-z_][A-Za-z0-9_]*)\x01")
+ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)(\+?=)(.*)", re.DOTALL)
+ASSIGNMENT_PREFIXES = {"export", "declare", "local", "readonly", "typeset"}
+BLOCK_OPENERS = {"if", "while", "until", "for", "case"}
+BLOCK_CLOSERS = {"fi", "done", "esac"}
+WORD_BOUNDARY = " \t\n;&|()"
+
+
+def preprocess(command: str) -> str:
+    """引用符の外のコメントとリダイレクトを外し、変数の参照を印に置き換える。
+
+    - `#` がコメントになるのは引用符の外で語の先頭にあるときだけ（shlex は語の途中も外す）
+    - `2>&1`・`>file`・`>>"a b"`・`&>/dev/null` は操作の引数ではないので外す。引用符の中の `>` は残す
+    - `$NAME`・`${NAME}` は \x01u/dNAME\x01 の印にし（u は引用符の外、d は二重引用符の中）、segment ごとに
+      同じ呼び出しの前の代入で解決する。単引用符の中とバックスラッシュつきの `$` は字義どおりに残す
+    """
+    kept: list[str] = []
+    quote, index, length = "", 0, len(command)
+
+    def at_word_start() -> bool:
+        return not kept or kept[-1][-1] in WORD_BOUNDARY
+
+    def variable(kind: str) -> bool:
+        nonlocal index
+        if index + 1 < length and command[index + 1] == "{":
+            end = command.find("}", index + 2)
+            name = command[index + 2:end] if end > 0 else ""
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+                kept.append(f"\x01{kind}{name}\x01")
+                index = end + 1
+                return True
+            return False
+        match = re.match(r"[A-Za-z_][A-Za-z0-9_]*", command[index + 1:])
+        if not match:
+            return False
+        kept.append(f"\x01{kind}{match.group(0)}\x01")
+        index += 1 + match.end()
+        return True
+
+    while index < length:
         char = command[index]
-        if quote:
-            if char == "\\" and quote == '"' and index + 1 < len(command):
-                kept.append(command[index:index + 2])
-                index += 2
-                continue
-            if char == quote:
+        if quote == "'":
+            if char == "'":
                 quote = ""
-        elif char in "'\"":
-            quote = char
-        elif char == "\\" and index + 1 < len(command):
+            kept.append(char)
+            index += 1
+            continue
+        if char == "\\" and index + 1 < length:
             kept.append(command[index:index + 2])
             index += 2
             continue
-        elif char == "#" and (not kept or kept[-1][-1] in " \t\n;&|()"):
-            while index < len(command) and command[index] != "\n":
+        if quote == '"':
+            if char == '"':
+                quote = ""
+            elif char == "$" and variable("d"):
+                continue
+            kept.append(char)
+            index += 1
+            continue
+        if char in "'\"":
+            quote = char
+        elif char == "#" and at_word_start():
+            while index < length and command[index] != "\n":
                 index += 1
+            continue
+        elif char == "$" and variable("u"):
+            continue
+        elif char in "<>" or (char == "&" and index + 1 < length and command[index + 1] == ">"):
+            start = len(kept)
+            while start > 0 and kept[start - 1].isdigit():
+                start -= 1
+            if start < len(kept) and (start == 0 or kept[start - 1][-1] in WORD_BOUNDARY):
+                del kept[start:]  # `2>&1` の 2 のような記述子の番号
+            while index < length and command[index] in "<>&":
+                index += 1
+            while index < length and command[index] in " \t":
+                index += 1
+            if index < length and command[index] in "'\"":
+                closing = command.find(command[index], index + 1)
+                index = length if closing < 0 else closing + 1
+            else:
+                while index < length and command[index] not in WORD_BOUNDARY + "<>":
+                    index += 1
+            kept.append(" ")
             continue
         kept.append(char)
         index += 1
     return "".join(kept)
 
 
-def segments(command: str) -> list[list[str]]:
-    command = without_comments(without_heredoc_bodies(command).replace("\\\n", " "))
+def segments(command: str) -> list[tuple[str, list[str]]]:
+    """コマンドを演算子で区切り、(直前の演算子, 語の並び) の一覧にする。先頭の演算子は空文字。"""
+    command = preprocess(without_heredoc_bodies(command).replace("\\\n", " "))
     lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|()")
     lexer.whitespace_split = True
     lexer.commenters = ""
@@ -324,17 +389,85 @@ def segments(command: str) -> list[list[str]]:
         if not OPERATION.search(command):
             return []
         raise Unresolved(f"コマンドを解析できない（{error}）。PR の操作は単独のコマンドで実行する") from error
-    result, current = [], []
+    result: list[tuple[str, list[str]]] = []
+    operator, current = "", []
     for token in tokens:
         if token in OPERATORS:
             if current:
-                result.append(current)
-            current = []
+                result.append((operator, current))
+            operator, current = token, []
         else:
             current.append(token)
     if current:
-        result.append(current)
+        result.append((operator, current))
     return result
+
+
+class Variables:
+    """同じ呼び出しの前の、単独の代入（`X=v;`・`export X=v;`）で決まった値。None は値を決められない変数。"""
+
+    def __init__(self) -> None:
+        self.values: dict[str, str | None] = {}
+
+    def lookup(self, name: str) -> str:
+        if name in self.values:
+            value = self.values[name]
+        else:
+            value = os.environ.get(name)
+        if value is None:
+            raise Unresolved(f"変数 `${name}` の値を判定の時点で決められない（同じ呼び出しの前の単独の代入だけを見る。"
+                             "条件つきの代入・+=・コマンド置換・前置きの代入は使わない）。実際の値を書く")
+        return value
+
+    def expand(self, word: str) -> str:
+        return PLACEHOLDER.sub(lambda match: self.lookup(match.group(2)), word)
+
+    def resolve(self, words: list[str]) -> list[str]:
+        """印を値にする。引用符の外の変数だけの語は、シェルと同じく空白で語に分かれる。"""
+        resolved: list[str] = []
+        for word in words:
+            whole = PLACEHOLDER.fullmatch(word)
+            if whole and whole.group(1) == "u":
+                resolved.extend(self.lookup(whole.group(2)).split())
+            else:
+                resolved.append(self.expand(word))
+        return resolved
+
+    def assign(self, words: list[str], reliable: bool) -> bool:
+        """代入だけの segment なら値を取り込んで True。実行されないことがある代入は値を決められないものにする。"""
+        targets = words[1:] if words and words[0] in ASSIGNMENT_PREFIXES else words
+        matches = [ASSIGNMENT.fullmatch(word) for word in targets]
+        if not targets or not all(matches):
+            return False
+        before = dict(self.values)
+        snapshot = Variables()
+        snapshot.values = before
+        for match in matches:
+            name, operator, rhs = match.groups()
+            value: str | None
+            if not reliable or operator == "+=" or "`" in rhs or "$(" in rhs:
+                value = None
+            else:
+                try:
+                    value = snapshot.expand(rhs)
+                except Unresolved:
+                    value = None
+            self.values[name] = value
+        return True
+
+
+def is_record_call(words: list[str]) -> bool:
+    """`python3 ~/.claude/hooks/pr-gate.py record ...` の実行。引数に書いた pr-gate.py・record は数えない。"""
+    name = os.path.basename(words[0]) if words else ""
+    if name in {"python", "python3"} and len(words) > 2:
+        return os.path.basename(words[1]) == "pr-gate.py" and words[2] == "record"
+    return name == "pr-gate.py" and len(words) > 1 and words[1] == "record"
+
+
+def require_dir(cwd: str) -> None:
+    if not Path(cwd).is_dir():
+        raise Unresolved(f"作業ディレクトリ `{cwd}` は判定の時点では無い（同じ呼び出しの前の操作で作られる）。"
+                         "ディレクトリを作る操作と PR の操作を別の呼び出しに分ける")
 
 
 def strip_prefix(words: list[str]) -> list[str]:
@@ -438,6 +571,10 @@ def check_gh_pr(words: list[str], cwd: str, global_repo: str | None) -> str | No
     options, positional = parse_options(words[3:], GH_PR_VALUE_OPTIONS)
     repo_flag = option(options, "-R", "--repo") or global_repo
     selector = positional[:1] + (["--repo", repo_flag] if repo_flag else [])
+    if not Path(cwd).is_dir():
+        if not repo_flag:
+            require_dir(cwd)
+        cwd = str(Path.home())  # リポジトリは --repo で決まるので、gh は存在する場所から実行する
 
     if subcommand == "update-branch":
         if not is_mine(view_pr(selector, cwd)):
@@ -555,6 +692,7 @@ def check_git_push(words: list[str], cwd: str, head_moved: bool) -> str | None:
     if has(options, "--tags") and not refspecs:
         return None
     remote = positional[0] if positional else "origin"
+    require_dir(cwd)
     try:
         url = git(cwd, "remote", "get-url", remote)
     except Unresolved:
@@ -583,11 +721,24 @@ def check_git_push(words: list[str], cwd: str, head_moved: bool) -> str | None:
 def check_bash(command: str, cwd: str) -> str | None:
     if not MENTIONS.search(command):
         return None
-    head_moved = pushed = False
-    for words in segments(command):
+    head_moved = pushed = recorded = False
+    variables, depth = Variables(), 0
+    for operator, words in segments(command):
+        if words[0] in BLOCK_OPENERS:
+            depth += 1
+        elif words[0] in BLOCK_CLOSERS:
+            depth = max(0, depth - 1)
+        if variables.assign(words, reliable=operator in {"", ";"} and depth == 0):
+            continue
         words = strip_prefix(words)
         if not words:
             continue
+        if is_record_call(words):
+            recorded = True
+            continue
+        if words[0] not in {"cd", "gh", "git"}:
+            continue
+        words = variables.resolve(words)
         if words[0] == "cd" and len(words) >= 2:
             cwd = str((Path(cwd) / Path(words[1]).expanduser()).resolve())
             continue
@@ -610,6 +761,9 @@ def check_bash(command: str, cwd: str) -> str | None:
             elif subcommand in HEAD_MOVING_GIT and not (subcommand == "checkout" and "--" in words):
                 head_moved = True  # `git checkout -- <path>` はファイルを戻すだけで HEAD を動かさない
         if reason:
+            if recorded and "確認" in reason:
+                reason += ("。同じ呼び出しの前の record は判定の時点では見ていないので、record を別の呼び出しで済ませてから"
+                           "同じ操作をやり直す")
             return reason
     return None
 
