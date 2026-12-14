@@ -132,4 +132,3 @@ Step 6: taskboard に HTML で publish
 ## 既存設定への参照
 
 - @context/claude-customization-guide.md（知識の置き場所判定・hookへの格上げ基準）
-- @context/memory-file-formats.md（分析結果を残す場合の構造）

@@ -1,6 +1,6 @@
 ---
 name: taskboard-adopt
-description: taskboard を使わずに動いていたセッションを taskboard のタスクに移す。今の作業（作業ディレクトリ・ブランチ・PR・メモリディレクトリの計画）を確認し、紐づくタスクを探すか起票してこのセッションを結び、列の説明つきの案内を読み、手元の計画を作業項目に写す。/taskboard-adopt 実行時、「taskboard に移して」「このセッションをタスクに結んで」「taskboard 仕様にして」等の依頼時、taskboard より前から動いているセッション・普段使いの herdr やターミナルで起こしたセッション・古い会話を再開したセッションで SessionStart の taskboard の案内が無いときに使用。境界: 結んだ後の列・作業項目・文書の日々の扱いは /taskboard、pane・agent の操作は /herdr。
+description: taskboard を使わずに動いていたセッションを taskboard のタスクに移す。今の作業（作業ディレクトリ・ブランチ・PR）を確認し、紐づくタスクを探すか起票してこのセッションを結び、列の説明つきの案内を読み、手元の計画を作業項目に写す。/taskboard-adopt 実行時、「taskboard に移して」「このセッションをタスクに結んで」「taskboard 仕様にして」等の依頼時、taskboard より前から動いているセッション・普段使いの herdr やターミナルで起こしたセッション・古い会話を再開したセッションで SessionStart の taskboard の案内が無いときに使用。境界: 結んだ後の列・作業項目・文書の日々の扱いは /taskboard、pane・agent の操作は /herdr。
 ---
 
 # Taskboard Adopt
@@ -21,7 +21,6 @@ taskboard の外で始まった作業を、taskboard のタスク 1 件に載せ
 
 - 作業ディレクトリ・ブランチ（`git branch --show-current`）・未コミットの変更の有無
 - そのブランチの PR（`gh pr view --json url,title,state,isDraft`）と、会話で扱ったチケット・Issue の URL
-- メモリディレクトリの記録があれば、計画ファイル（`30_plan.md` 等）と `05_log.md`。状態欄は書いた時点の観測なので、項目の済・未済は手順 5 で実物と突き合わせる
 
 ### 2. 紐づくタスクを探す
 

@@ -6,7 +6,7 @@
 （定期実行の会話は除く）。taskboard の daemon の状態から判定する。
 
 - UserPromptSubmit: 受付の会話なら、そのことを additionalContext で知らせる
-- PreToolUse: 受付の会話でのファイルの書き込み（メモリディレクトリと一時ディレクトリを除く）、
+- PreToolUse: 受付の会話でのファイルの書き込み（.local/memory・.local/issues と一時ディレクトリを除く）、
   commit・push・PR の作成を拒否する
 
 daemon に繋がらない・taskboard の会話でないときは何もしない（daemon の停止中に全セッションの書き込みを拒否しないため）。
@@ -32,7 +32,7 @@ INTAKE_NOTICE = (
 DENY_REASON = (
     "受付の会話ではリポジトリの編集と commit・PR をせず、タスクを切って会話を起こす（/taskboard「受付の会話の依頼を切り出す」、"
     "規則は ~/.claude/context/tool-claude-code.md「受付の会話」）。"
-    "書き込めるのはメモリディレクトリ（.local/memory・.local/issues）と一時ディレクトリだけ。"
+    "書き込めるのは .local/memory・.local/issues と一時ディレクトリだけ。"
 )
 
 

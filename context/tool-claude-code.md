@@ -1,6 +1,6 @@
 # Claude Code固有指示
 
-AGENTS.md から @import され、Claude Code では毎セッション常駐する。Codex はこのファイルを読まない（対応表は `context/tool-codex.md`）。
+Claude Code として動くときの受付の会話と委譲の判断。AGENTS.md には読み込まれないので、受付の会話は `hooks/intake-guard.py` の案内から、委譲は `context/delegation.md` から参照する。Codex はこのファイルを読まない（対応表は `context/tool-codex.md`）。
 
 ## 受付の会話
 
