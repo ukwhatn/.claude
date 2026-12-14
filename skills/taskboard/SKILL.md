@@ -11,7 +11,7 @@ description: taskboard の運用や設定、タスク間の引き継ぎ、Slack 
 
 ツール一覧に `mcp__taskboard__*` があること。無ければ「taskboard の MCP が繋がっていない（`claude mcp list` で確認）」と伝えて止まる。CLI や API を推測して直接呼び出さない。
 
-セッションは、taskboard の会話なら会話の id（`TASKBOARD_CONVERSATION_ID`）で、普段使いの端末の Claude Code なら MCP に渡るセッション ID（`CLAUDE_CODE_SESSION_ID`）で見分ける。`work_list` が「紐づくタスクが無い」と返したら、`board_overview` を `board` で案件に絞って候補を見て、`task_update` の `link_session: true` で結ぶか、`task_create` で起票する。taskboard の外で始まった作業をまとめて移すときは /taskboard-adopt スキルを実行する。結んだ後の案内（タスク・今の列・案件の列の説明）は `session_guide` で読める。
+セッションは、taskboard の会話なら会話の id（`TASKBOARD_CONVERSATION_ID`）で、普段使いの端末の Claude Code なら MCP に渡るセッション ID（`CLAUDE_CODE_SESSION_ID`）で見分ける。`work_list` が「紐づくタスクが無い」と返したら、`board_overview`（`board` の引数がある版なら案件に絞る）で候補を見て、`task_update` の `link_session: true` で結ぶか、`task_create` で起票する。taskboard の外で始まった作業をまとめて移すときは /taskboard-adopt スキルを実行する。結んだ後の案内（タスク・今の列・案件の列の説明）は `session_guide` で読める。
 
 ## 列とタスクの単位
 
@@ -28,7 +28,7 @@ description: taskboard の運用や設定、タスク間の引き継ぎ、Slack 
 **自律的に動かしてよいのは、自分のセッションに紐づくタスクだけ。** 他のタスクの列・作業項目は、ユーザーの指示なしに変えない。
 
 - **依頼を受けて作業に入るとき、紐づくタスクが無ければ、着手の前に起票して作業中の列に置く**（Stop hook の自動起票は PR がある場合だけで、それまでの作業がボードに出ないため）。受付の会話は、数手で終わる操作と質問への返答以外の依頼ごとに起票して会話を起こす（下の「受付の会話の依頼を切り出す」）
-- **状況を聞かれたら**（いまどうなっているか・何待ちか・残り）、答えに必要な方だけを開く。列・リンク・会話・PR の状態は `task_get`（`hide_done_items: true` で済んだ項目を数だけにする）、作業項目の進みと待ちは `work_list`。同じターンで取得済みなら再取得しない。会話の記憶や以前の報告は書いた時点の状態なので、そこから答えない。再開・compaction 復帰の後も同じ
+- **状況を聞かれたら**（いまどうなっているか・何待ちか・残り）、答えに必要な方だけを開く。列・リンク・会話・PR の状態は `task_get`（絞り込みの引数がある版の daemon なら `hide_done_items: true` で済んだ項目を数だけにする）、作業項目の進みと待ちは `work_list`。同じターンで取得済みなら再取得しない。会話の記憶や以前の報告は書いた時点の状態なので、そこから答えない。再開・compaction 復帰の後も同じ
 - **PR の状態に対応する列の前進は daemon が自動で行う**（PR が ready なら `review`、merge されれば案件の「マージしたら」の列。前進方向のみで、終端列・常設・追加した列は触らず、進める先の列が案件に無ければ動かさない）。この前進を手で `task_update` しに行かない。手で動かすのは daemon が判断しない列（`planning` / `working` / `wontfix` 等）と、ユーザーから指示された移動だけ
 - **`review_req` に入ったタスクは `review_req` と終端列しか取らない。** 紐づいているのは他人の PR なので、レビューを投稿しても `review_req` に留める。紐づく PR が全部マージかクローズになると daemon が `done` へ進める
 - **マージ済みの PR がリンクされたタスクを `working` や `review_req` に移しても、daemon はリンクを取り直すたびに「マージしたら」の列へ戻す。** PR のマージ後も続くタスクでは、PR を作業項目の成果物に残してリンクを外してから列を移動する。リンクがユーザーから渡されたものなら、外す前に確認する
@@ -40,7 +40,7 @@ description: taskboard の運用や設定、タスク間の引き継ぎ、Slack 
 
 ## 起票する
 
-**起票の前に、紐づける URL で既存タスクを検索する**（`board_overview` を `board` で自分の案件に絞って開く。PR の短縮名が行に出る。同一性は URL で判断し、タイトルでは照合しない）。`task_create` は同じ URL のタスクがあればエラーで止まるので、そのときは返ってきた番号に `task_update` で追加する。起票するとこのセッションが紐づく（`link_session: false` で結ばない）。
+**起票の前に、紐づける URL で既存タスクを検索する**（`board_overview` を開く。`board` の引数がある版なら自分の案件に絞る。PR の短縮名が行に出る。同一性は URL で判断し、タイトルでは照合しない）。`task_create` は同じ URL のタスクがあればエラーで止まるので、そのときは返ってきた番号に `task_update` で追加する。起票するとこのセッションが紐づく（`link_session: false` で結ばない）。
 
 ## 受付の会話の依頼を切り出す
 
