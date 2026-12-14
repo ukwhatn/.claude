@@ -61,7 +61,7 @@ gh pr view <number> --json headRefName,headRefOid,baseRefName
 
 ### 6. 返信ドラフト作成
 
-`/writing-prose` スキルを実行して返信ドラフトを作成し、対応コミットのハッシュを添えて提示する（文体を意識するだけでは GitHub 向けガイドの中身が読み込まれないため、スキルを実行する）。
+`~/.claude/skills/writing-prose/references/github.md`「3. レビュー返信 / 作業報告」の型で返信ドラフトを作成し、対応コミットのハッシュを添えて提示する（`/writing-prose` スキルの本文は読まず、同ファイルを直接開く。短文なので推敲のスキルも実行しない）。
 
 投稿はドラフトを見たユーザーの承認を得てから行う（相手に見える対外の文なので）:
 
