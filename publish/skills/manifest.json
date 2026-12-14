@@ -21,9 +21,7 @@
   "context": [
     "code-review-checklist.md",
     "agent-cli-guide.md",
-    "ui-artifact-standards.md",
-    "workflow-rules.md",
-    "memory-file-formats.md"
+    "ui-artifact-standards.md"
   ],
   "files": [
     [

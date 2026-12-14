@@ -27,3 +27,24 @@
 ## 文章とスキル
 
 スキルと ~/.claude/context/ の資料は作業に必要なものだけ使う。通常の応答・内部文書・軽微な修正に定型のスキル実行や委譲は不要。マシン固有の設定が必要なら ~/.claude/CLAUDE.local.md を参照する。
+
+## Read when
+
+該当する作業を始める前に `~/.claude/context/` の該当ファイルを読む（常駐させない）。
+
+- 委譲すると決めた時点: `delegation.md`（委譲するかの判断は `tool-claude-code.md`）
+- 外部レビュー（別ベンダーの LLM）の前: `agent-cli-guide.md`
+- 人に判断を求める・taskboard に文書を載せる前: `decision-docs.md`
+- PR を出す前・レビューの前: `code-review-checklist.md`
+- worktree を作る・片付ける前: `worktree-guide.md`
+- 画面・モック・UI 文言を作る前: `ui-artifact-standards.md`
+- Web API の外部仕様を決める前: `web-api-design.md`
+- ブラウザ操作ツールを呼ぶ前・ログインを人に頼む前: `browser-automation.md`
+- Mac のアプリの画面を操作する前: `mac-ui-automation.md`
+- Cloudflare（wrangler・Workers・D1・R2）を触る前: `cloudflare-development.md`
+- gws MCP の添付・ダウンロード・下書きの前: `gws-mcp-notes.md`
+- `gh` の大量ページ取得・画像添付・SAML 拒否のとき: `github-cli-notes.md`
+- Wikidot のページを作成・保存する前: `wikidot-editing.md`
+- AGENTS.md・context・skills・hooks を編集・監査する前: `claude-customization-guide.md`
+- `~/.claude` の構成変更・新しい PC のセットアップ・Codex への配布の前: `multi-agent-setup.md`
+- Codex として動くとき: `tool-codex.md`

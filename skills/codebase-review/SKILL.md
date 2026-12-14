@@ -34,7 +34,7 @@ allowed-tools: Read, Write, Grep, Glob, Bash(mkdir:*), Bash(find:*), Bash(ls:*),
 
 ### Phase 0: 準備
 
-1. 案件の出力先を確認する。指定がなければ .local/reviews/<識別子>/ と .local/issues/ を使う。
+1. 案件の出力先を確認する。指定がなければ .local/reviews/<識別子>/ と .local/issues/ を使う。issue ファイルの置き場と状態欄は `references/issue-file-format.md`。
 2. 案件固有の指示と主要ディレクトリの構成を把握する。
 
 ### Phase 1: 6観点の並列委譲
