@@ -76,10 +76,10 @@ symlinkの存在確認では注入されているかどうかが分からない�
 ```bash
 codex mcp list   # context7 が enabled で出るか
 codex exec --sandbox read-only --skip-git-repo-check < /dev/null \
-  'ツールを使わず即答。1) グローバル指示の最後のセクション見出しを原文で 2) skill `worktree-audit` は見えるか'
+  'ツールを使わず即答。1) グローバル指示の最後のセクション見出しを原文で 2) skill `taskboard-adopt` は見えるか'
 ```
 
-AGENTS.md末尾の見出し（`## 文章とスキル`）が返れば全文注入、`worktree-audit`（`~/.codex/skills` に無いskill）が見えれば `~/.agents/skills` 経由が機能している。
+AGENTS.md末尾の見出し（`## 文章とスキル`）が返れば全文注入、`taskboard-adopt`（`~/.codex/skills` に無いskill）が見えれば `~/.agents/skills` 経由が機能している。
 
 `bin/herdr-delegate.sh` も3台へ配布されるが、herdr本体のバージョンが古いと依存コマンドが欠けている可能性がある。symlinkの存在確認と同じく、コマンドの実在は別途確認が必要。スクリプトが依存しているのは次のサブコマンド・オプション:
 
