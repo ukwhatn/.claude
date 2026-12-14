@@ -22,7 +22,7 @@ taskboard の MCP の tool の使い方は `skills/taskboard/SKILL.md`、herdr C
 
 ## モデルの選択
 
-委譲先のモデルと effort は経路によらず用途で決め、毎回明示する。会話もpaneも `--model` と `--effort` で渡し（effort を省くとスクリプトが `effort_invalid` で止める。省いて起こすと user settings に保存された effort で動くため）、Agent toolは `model` パラメータで渡す。Agent toolは `model` を省略すると親セッションのモデルを継承し、調査1本に親と同じ大きいモデルを使うことになるため。親と同じモデルが必要だと判断したときは、そのモデル名を明示して判断を05_log.mdに書く。`model` の無いAgent tool呼び出しはPreToolUse hook（`hooks/agent-model-required.py`）が拒否する（`fork` は常に親モデルで動くので対象外）。
+委譲先のモデルと effort は経路によらず用途で決め、毎回明示する。会話もpaneも `--model` と `--effort` で渡し（effort を省くとスクリプトが `effort_invalid` で止める。省いて起こすと user settings に保存された effort で動くため）、Agent toolは `model` パラメータで渡す。Agent toolは `model` を省略すると親セッションのモデルを継承し、調査1本に親と同じ大きいモデルを使うことになるため。親と同じモデルが必要だと判断したときは、そのモデル名を明示する。`model` の無いAgent tool呼び出しはPreToolUse hook（`hooks/agent-model-required.py`）が拒否する（`fork` は常に親モデルで動くので対象外）。
 
 codexは外部レビューを含めて用途によらず `gpt-6.3-astra` を使い、ほかのcodexのモデルは使わない。公開の指標（Artificial Analysis Intelligence Index とタスクあたりの費用、2026-12時点）で、Claudeと同じ値を約4〜5分の1の費用で記録しているため（gpt-6.3-astra の xhigh は62・約$2.7、max は64・約$6.1。Claude Fable 5.2 の xhigh は62・約$15、max は64.8・約$27。Opus 5.5 の max は59・約$10）。codexの枠が週の単位で区切られているPC（`python3 ~/.claude/codex-usage.py --show` の `monthly` と `credits` が null で、`primary` がある）では、下の表でcodexの列に値がある委譲をcodexに振り、Claudeの枠はleadと、codexの列が「—」の委譲に回す。ファイルを書く委譲（表の実装の2行）は、codexを会話かpaneで起動できるときだけcodexに振り、できなければClaudeで行う（`codex exec` はworktreeを作らず、背景の実行の上限で打ち切られると書きかけの成果物が残るため）。月間の上限かcreditしか無いPCでは、委譲で使い切ると外部レビューまで止まるので、codexは外部レビューに温存し、委譲はClaudeで行う。委譲先を同時に6体以上起こす確認（`context/tool-claude-code.md`「委譲判断」）では、Claudeとcodexの枠の残量を並べ、一部をcodexに振る案を添えて聞く。振るときは下の「codexに委譲するとき」に従う。
 
@@ -77,7 +77,7 @@ codexを起動する前に枠を確認する（`python3 ~/.claude/codex-usage.py
 
 user-level設定の変更は同じターン内でcommit・pushまで完了させる規定がある（AGENTS.md「コミット・ブランチ・PR」）。委譲はターンをまたぐため、これと両立しない。
 
-委譲先には草案をメモリディレクトリ（git管理外）へ書かせ、leadが全文を確認してから追跡下のファイルへ適用し、そのターン内でcommit・pushする（委譲先の生成物の採用はAGENTS.md「文章とスキル」）。
+委譲先の草案は返答かタスクの文書で受け取り、lead が内容を確認してから反映する。
 
 受付の会話が別のタスクとして起こした会話（`/taskboard`「受付の会話の依頼を切り出す」）は委譲先ではなくそのタスクの担当なので、この節は当てはまらない。
 
@@ -97,7 +97,7 @@ user-level設定の変更は同じターン内でcommit・pushまで完了させ
 - `--task-id` には lead 自身のタスク（SessionStart の案内の番号か `task_get`）を渡す。委譲先はそのタスクに結ばれ、ボードとアプリの会話の画面に出る
 - `--worktree-branch` を付けると、`--cwd` の repo から worktree を切って、その中で動かす（同じ repo を複数の委譲先に並べて編集させるとき。担当ファイルを重ねない規定は `context/tool-claude-code.md`）
 - 承認は `bypassPermissions` で、Agent と Workflow の tool は外して起こす（スクリプトが付ける）
-- 返る1行JSONは `status`（`started` か失敗）・`conversation_id`・`task_sent`（ヘッダを前置きした指示書の一時ファイル）など。起こしたら05_log.mdに1行記録する（会話の id / 題 / 指示書 / 成果物 / 起動時刻）。compactionから復帰したら、この記録と `session_list` の会話の節を突き合わせる。記録に残っている委譲を起こし直さない
+- 起動結果の conversation_id で担当を特定する。再開時は session_list で二重起動を防ぐ。
 - 並列に回すときは、体数分を続けて呼ぶ（待たないので、1回ずつ返りを見てから次を呼び出せる）
 
 ### 委譲先とのやり取り（会話）
@@ -167,7 +167,7 @@ user-level設定の変更は同じターン内でcommit・pushまで完了させ
 
 - `--state` はtab作成とagent起動の直後に `{"run_id","name","tab_id","pane_id","task","out","started_at"}` を書き出す。stdoutの最終JSONは完了まで出ないので、識別子はここから取る
 - stateを読んだら `run_id` の一致を確認してから採用する（同じパスに前回実行のstateが残っていると、置換前の古い内容を読むことがある）
-- 起動したら05_log.mdに1行記録する（agent名 / tab_id / 指示書 / 成果物 / 起動時刻）。compactionから復帰したら、この記録と `herdr tab list` を突き合わせる。記録に残っている委譲を再起動しない
+- 再開時は herdr tab list で稼働中の担当を確認し、重複起動を避ける。
 - 並列に回すときは、ジョブごとに `--state` / `--out` / 結果JSON / ログの保存先を分ける
 - tabは既定で閉じない（`--close` を付けたときだけ、`done` で閉じる）。完了待ちは委譲先がidleになった時点で戻るが、委譲先は長いコマンドをバックグラウンドに回して応答を終えたときもidleになる。その時点で成果物ファイルが存在すれば `done` が返るため、そこでtabを閉じると作業途中の委譲先ごと終了する。`--close` は、委譲先がバックグラウンド実行を使わない短い作業に限る
 

@@ -1,6 +1,6 @@
 ---
 name: codebase-review
-description: コードベース全体のレビュー・監査。perf/sec/test/arch/cq/docs の6観点を並列委譲し、優先度付き issue ファイルと観点サマリをメモリディレクトリに生成する。コードベース全体の監査・定期レビュー・リリース前品質確認の依頼時、/codebase-review 実行時に使用。境界: PR 単位は pr-review、自ブランチの提出前確認は self-review。
+description: コードベース全体のレビュー・監査。perf/sec/test/arch/cq/docs の6観点を並列委譲し、優先度付き issue ファイルと観点サマリをレビュー出力先に生成する。コードベース全体の監査・定期レビュー・リリース前品質確認の依頼時、/codebase-review 実行時に使用。境界: PR 単位は pr-review、自ブランチの提出前確認は self-review。
 allowed-tools: Read, Write, Grep, Glob, Bash(mkdir:*), Bash(find:*), Bash(ls:*), Bash(~/.claude/bin/taskboard-delegate.sh:*), Bash(~/.claude/bin/herdr-delegate.sh:*), Bash(herdr:*)
 ---
 
@@ -34,9 +34,8 @@ allowed-tools: Read, Write, Grep, Glob, Bash(mkdir:*), Bash(find:*), Bash(ls:*),
 
 ### Phase 0: 準備
 
-1. PJ CLAUDE.md の MEMORY_DIR（未定義なら `.local/`）の下に `memory/YYMMDD_codebase-review/` と `issues/` を作る。日付はシステムプロンプトの Today's date から取る
-2. 05_log.md を初期化する
-3. PJ の CLAUDE.md・context/ と主要ディレクトリの構成を把握する
+1. 案件の出力先を確認する。指定がなければ .local/reviews/<識別子>/ と .local/issues/ を使う。
+2. 案件固有の指示と主要ディレクトリの構成を把握する。
 
 ### Phase 1: 6観点の並列委譲
 
@@ -45,17 +44,16 @@ allowed-tools: Read, Write, Grep, Glob, Bash(mkdir:*), Bash(find:*), Bash(ls:*),
 **指示書の組み立て（観点ごとに1ファイル）:**
 
 1. `references/subagent-prompts.md` の指示書テンプレート（タスク1〜5）と、`references/review-aspects.md` の該当観点の詳細・優先度基準を読む
-2. テンプレートの `## あなたの担当観点` に該当観点を挿入し、`{...}` を実値で埋めて `<メモリディレクトリ>/task-<観点略語>.md` に書き出す
-3. 埋める値: メモリディレクトリ・対象リポジトリ・`references/subagent-prompts.md` の絶対パス、PJ CLAUDE.md の内容、担当観点とレビュー基準、Phase 0 で把握した構成。パスはすべて絶対パスにする（委譲先は lead の会話を共有しないので、相対パスの起点が伝わらない）
+2. テンプレートの `## あなたの担当観点` に該当観点を挿入し、`{...}` を実値で埋めて `<レビュー出力先>/task-<観点略語>.md` に書き出す
+3. 埋める値: レビュー出力先・対象リポジトリ・`references/subagent-prompts.md` の絶対パス、PJ CLAUDE.md の内容、担当観点とレビュー基準、Phase 0 で把握した構成。パスはすべて絶対パスにする（委譲先は lead の会話を共有しないので、相対パスの起点が伝わらない）
 
 テンプレートは観点の詳細だけでなく全体を渡す。タスク3（外部 CLI との並行レビュー）は `--skip-multimodel` の指定が無い限り省かない（別モデルとの突き合わせが無いと検出の信頼度が下がるため）。
 
 **起動（6並列）:**
 
 - 全観点を `--kind claude --model opus` で起動する（issue ファイルを書く文書生成のため。外部 CLI は担当の中でタスク3として呼ばれるので、kind を分けない）
-- `--out` には観点サマリ `<メモリディレクトリ>/aspect-<観点略語>.md` を指定する（issue は0件になり得るので、完了判定に使えるのは観点サマリだけ）
+- `--out` には観点サマリ `<レビュー出力先>/aspect-<観点略語>.md` を指定する（issue は0件になり得るので、完了判定に使えるのは観点サマリだけ）
 - 指示書・観点サマリ・state・結果 JSON・ログの保存先は観点ごとに分ける
-- 起動時刻・成果物パス・完了の有無を、観点ごとに1行ずつ05_log.md に記録する
 
 ### Phase 2: 結果の集約
 
@@ -65,7 +63,7 @@ allowed-tools: Read, Write, Grep, Glob, Bash(mkdir:*), Bash(find:*), Bash(ls:*),
 
 ### Phase 3: サマリー作成
 
-`<メモリディレクトリ>/summary.md` に書く。
+`<レビュー出力先>/summary.md` に書く。
 
 ```markdown
 # コードベースレビュー サマリー
@@ -115,10 +113,9 @@ YYYY-MM-DD HH:MM
 ## ファイル構成
 
 ```
-${MEMORY_DIR}/
-├── memory/
-│   └── YYMMDD_codebase-review/
-│       ├── 05_log.md              # 作業ログ
+<出力ルート（既定 .local）>/
+├── reviews/
+│   └── <識別子>/
 │       ├── task-<観点略語>.md      # 観点ごとの指示書（leadが生成）
 │       ├── aspect-<観点略語>.md    # 観点サマリ（委譲先が生成。issue 0件でも1つ）
 │       └── summary.md             # レビューサマリー

@@ -1,6 +1,6 @@
 ---
 name: findmem
-description: メモリディレクトリの過去タスク・issue をキーワードや変更対象ファイルのパスで検索し、関連する作業履歴を表示する。/findmem 実行時、Phase 0・1 の過去タスク・issue 参照時、PR 番号・チケット番号・機能名で対象が特定できる依頼を受けた時、編集予定のファイルに既知の指摘が無いか確認する時に使用。境界: セッションの引き継ぎ文書を書くのは handoff、コードベース全体の指摘を新しく洗い出すのは codebase-review。
+description: /findmem の指定や過去の作業メモ・issue の検索依頼があったとき、既存の記録を検索する。新しい記録は作らない。
 allowed-tools: Read, Grep, Glob, Bash(ls:*), Bash(grep:*)
 ---
 

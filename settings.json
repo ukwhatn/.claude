@@ -2,8 +2,7 @@
   "cleanupPeriodDays": 365,
   "env": {
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5[1m]",
-    "CLAUDE_CODE_ENABLE_FUNCTION_HOOKS": "1",
-    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000"
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "600000"
   },
   "attribution": {
     "commit": "",
@@ -37,16 +36,6 @@
         ]
       },
       {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__slack.*|mcp__google-workspace__.*_draft|mcp__github.*|mcp__atlassian.*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/skill-gate.py\"",
-            "timeout": 10
-          }
-        ]
-      },
-      {
         "matcher": "Bash|mcp__github.*__(create_pull_request|update_pull_request|update_pull_request_branch)",
         "hooks": [
           {
@@ -54,16 +43,6 @@
             "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/pr-gate.py\"",
             "timeout": 60,
             "onFailure": "block"
-          }
-        ]
-      },
-      {
-        "matcher": "mcp__taskboard__(doc_publish|ask_user|review_request)|mcp__slack.*|mcp__google-workspace__.*_draft|mcp__github.*|mcp__atlassian.*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/prose-check.py\"",
-            "timeout": 10
           }
         ]
       },
@@ -88,20 +67,11 @@
         ]
       },
       {
-        "matcher": "AskUserQuestion|mcp__taskboard__(work_add|work_update|ask_user|doc_publish)",
+        "matcher": "AskUserQuestion",
         "hooks": [
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/ask-gate.py\""
-          }
-        ]
-      },
-      {
-        "matcher": "mcp__taskboard__doc_publish",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/doc-shape.py\""
           }
         ]
       }
@@ -126,16 +96,6 @@
             "timeout": 10
           }
         ]
-      },
-      {
-        "matcher": "compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/skill-gate.py\"",
-            "timeout": 10
-          }
-        ]
       }
     ],
     "Stop": [
@@ -149,33 +109,6 @@
             "asyncRewake": true
           }
         ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/skill-gate.py\"",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/prose-check.py\"",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/language-reminder.py\"",
-            "timeout": 10
-          }
-        ]
       }
     ],
     "UserPromptSubmit": [
@@ -183,26 +116,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/language-reminder.py\"",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
             "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/usage-meter.py\"",
             "timeout": 10
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/skill-gate.py\"",
-            "timeout": 5
           }
         ]
       },
@@ -219,40 +134,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/prose-check.py\"",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
             "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/intake-guard.py\"",
             "timeout": 10
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/repeat-report.py\"",
-            "timeout": 5
           }
         ]
       }
     ],
     "PostToolUse": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/language-reminder.py\"",
-            "timeout": 5
-          }
-        ]
-      },
       {
         "hooks": [
           {
@@ -267,16 +155,6 @@
           {
             "type": "command",
             "command": "if [ -n \"$CLAUDE_CODE_SESSION_ID\" ] && [ -e \"$HOME/Library/Application Support/taskboard/feedback-pending/$CLAUDE_CODE_SESSION_ID\" ] && [ -x \"$HOME/.local/bin/taskboard\" ]; then \"$HOME/.local/bin/taskboard\" hook tool; else exit 0; fi",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Skill",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/skill-gate.py\"",
             "timeout": 10
           }
         ]

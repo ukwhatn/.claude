@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 """PostToolUse / UserPromptSubmit hook: 会話の消費を数え、閾値を越えたら context に知らせる。
 
-AGENTS.md「応答の回数と、応答のたびに読み直す context を増やさない」の計測側。会話は自分の消費を知らないまま続くため、
-- cache_read の累計が READ_STEP を越えるたびに、累計・応答の回数・平均の context を知らせる
-- 要約の後の最初の応答の context が、会話の最初の応答より RESTART_EXCESS 以上大きければ、新しい会話へ移る提案を促す
-
+cache_read の累計が READ_STEP を越えるたびに、累計・応答の回数・平均の context を知らせる。
 拒否はしない。subagent の中（agent_id がある）と、入力・記録が読めないときは何もしない。
 集計の規則（同じ message.id の行は 1 応答、isSidechain と <synthetic> の行は数えない）は bin/token-usage.py と同じ。
 """
@@ -20,7 +17,6 @@ from contextlib import contextmanager
 from typing import Iterator
 
 READ_STEP = 100_000_000
-RESTART_EXCESS = 50_000
 
 
 def state_path(session_id: str) -> str:
@@ -67,20 +63,8 @@ def response_usage(line: bytes) -> tuple[str, int, int] | None:
     return str(message.get("id")), read, context
 
 
-def is_compact_boundary(line: bytes) -> bool:
-    if b'"compact_boundary"' not in line:
-        return False
-    try:
-        entry = json.loads(line)
-    except ValueError:
-        return False
-    return entry.get("type") == "system" and entry.get("subtype") == "compact_boundary"
-
-
-def advance(transcript_path: str, state: dict) -> int | None:
-    """前回の位置から書き終わった行までを数えて state を進める。要約の後の最初の応答の context を返す。
-    初めて数える会話は過去の要約を今のことのように知らせないよう、None を返す"""
-    after_compact: int | None = None
+def advance(transcript_path: str, state: dict) -> None:
+    """前回の位置から書き終わった行までを数える。"""
     with open(transcript_path, "rb") as f:
         offset = state.get("offset")
         first_scan = not isinstance(offset, int) or offset > f.seek(0, os.SEEK_END)
@@ -92,9 +76,6 @@ def advance(transcript_path: str, state: dict) -> int | None:
             if not line.endswith(b"\n"):
                 break
             offset += len(line)
-            if is_compact_boundary(line):
-                state["compacted"] = True
-                continue
             found = response_usage(line)
             if found is None:
                 continue
@@ -107,15 +88,10 @@ def advance(transcript_path: str, state: dict) -> int | None:
             state["read"] = state.get("read", 0) + read
             state["context"] = state.get("context", 0) + context
             state["last_id"], state["last_read"] = message_id, read
-            if context:
-                state.setdefault("first_context", context)
-            if state.pop("compacted", False):
-                after_compact = context
     state["offset"] = offset
-    return None if first_scan else after_compact
 
 
-def notices(state: dict, after_compact: int | None) -> list[str]:
+def notices(state: dict) -> list[str]:
     found = []
     step = state.get("read", 0) // READ_STEP
     if step > state.get("step", 0):
@@ -125,13 +101,6 @@ def notices(state: dict, after_compact: int | None) -> list[str]:
             f"この会話の cache_read の累計が {step * READ_STEP // 1_000_000}M トークンを越えた"
             f"（応答 {state['responses']} 回、応答 1 回あたりの context の平均 {average // 1000}k）。"
             "委譲先の会話なら lead への次の報告に、利用者と話している会話なら次の報告に、1 行で記載する。"
-        )
-    first = state.get("first_context")
-    if after_compact is not None and first is not None and after_compact - first >= RESTART_EXCESS:
-        found.append(
-            f"要約の後の context が {after_compact // 1000}k ある（この会話の最初の応答は {first // 1000}k）。"
-            "新しい会話に移ると、以降の応答 1 回ごとにこの差を読まずに済む。作業の区切りで、"
-            "`/session-restart` で新しい会話へ移ることを、委譲先の会話なら lead に、それ以外は利用者に提案する。"
         )
     return found
 
@@ -148,7 +117,8 @@ def main() -> None:
         return
     try:
         with session_state(session_id) as state:
-            found = notices(state, advance(transcript_path, state))
+            advance(transcript_path, state)
+            found = notices(state)
     except OSError:
         return
     if found and event in ("PostToolUse", "UserPromptSubmit"):

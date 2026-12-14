@@ -27,8 +27,7 @@ def main() -> int:
         "Agent tool には model を用途で選んで渡す（コードを書かない調査: sonnet / "
         "レビュー報告・単発判定: opus / 前例のない難所: fable。"
         "表は ~/.claude/context/delegation.md「モデルの選択」）。"
-        "親セッションと同じモデルが要ると判断したときは、そのモデル名を model に明示し、"
-        "判断を 05_log.md に書く。"
+        "親セッションと同じモデルが要ると判断したときは、そのモデル名を model に明示する。"
     )
     print(json.dumps({
         "hookSpecificOutput": {

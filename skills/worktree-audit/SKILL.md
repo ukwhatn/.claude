@@ -65,7 +65,7 @@ cat <scratchpad>/f.txt | xargs git diff --name-status HEAD origin/main --
 
 ### 4. 承認を取る
 
-削除は破壊的操作。AGENTS.md「緩和しない安全項目」に従い、**実行前にユーザー確認を取る**（ユーザーが「確認不要」と明示した場合を除く）。
+削除は破壊的操作。AGENTS.md「確認が必要なもの」に従い、**実行前にユーザー確認を取る**（ユーザーが「確認不要」と明示した場合を除く）。
 
 提示するもの: 削除対象の件数、リポジトリ別内訳、残すものとその理由、失われる未コミット変更の有無。
 
@@ -132,5 +132,5 @@ git -C "$repo" branch
 ## 関連
 
 - worktreeの作成・命名・単一worktreeの片付け: context/worktree-guide.md
-- 破壊的操作の確認規定: AGENTS.md「緩和しない安全項目」
+- 破壊的操作の確認規定: AGENTS.md「確認が必要なもの」
 - ブランチ命名・コミット規約: AGENTS.md「コミット・ブランチ・PR」

@@ -13,38 +13,9 @@
 
 ## Step 1: 準備
 
-### 1.1 メモリディレクトリ確定
+既存資料と提出先を確認する。検証にファイルが必要な場合は一時ディレクトリを使い、提出後に片付ける。
 
-```bash
-# 1. MEMORY_DIR を確認
-# PJ CLAUDE.md に MEMORY_DIR 定義がなければ ${PJ_ROOT}/.local/ を使う
-
-# 2. 既存ディレクトリ検索
-ls ${MEMORY_DIR}/memory/ | grep -i "<キーワード>"
-
-# 3-a. 同コンテキスト既存あり → 再利用、05_log.md に新日付セクション追記
-# 3-b. なければ新規作成
-mkdir -p ${MEMORY_DIR}/memory/YYMMDD_<context_name>/
-```
-
-context_name は kebab-case で短く（例: `<機能名>-spec`, `<画面名>-login`, `<機能名>-error`）。日付はシステムプロンプトの Today's date から取る（例示の日付をコピーしない）。
-
-### 1.2 絶対パスの記録
-
-05_log.md の冒頭に記録する。
-
-```markdown
-# 作業ログ
-
-**メモリディレクトリ絶対パス**: <PJルートの絶対パス>/.local/memory/YYMMDD_<context_name>/
-
-## YYYY-MM-DD HH:MM - 初期指示
-...
-```
-
-EnterWorktree で worktree に入っても、メモリの読み書きはこの絶対パスで行う。worktree 内に `.local/` は無い。
-
-### 1.3 作業項目
+### 1.1 作業項目
 
 Step 2〜6 を作業項目として登録する（taskboard が繋がっていれば `/taskboard`、Codex は plan 機構）。Step 3 は Step 2 と並行してよく、Step 4 以降は前の Step の完了を待つ。
 
@@ -52,7 +23,7 @@ Step 2〜6 を作業項目として登録する（taskboard が繋がってい�
 
 ### 2.1 質問テンプレート（質問の文書用）
 
-抽象要件を受けたら、以下のうち依頼文から一意に読めない項目だけを質問の文書で確定する（読めた項目は推定した内容を05_log.md に書いて進む。全部読めたら聞かない）。1回に複数の question を出すときは、各 question の文に背景と推奨の理由を1文ずつ入れて自己完結させる（AGENTS.md「確認が必要なもの」の質問の出し方）。
+抽象要件を受けたら、以下のうち依頼文から一意に読めない項目だけを質問の文書で確定する（読めた項目はそのまま進む。全部読めたら聞かない）。1回に複数の question を出すときは、各 question の文に背景と推奨の理由を1文ずつ入れて自己完結させる（AGENTS.md「確認が必要なもの」の質問の出し方）。
 
 #### Q1: スコープ確定（multi-select）
 - 解決したい問題は何か
@@ -69,10 +40,8 @@ Step 2〜6 を作業項目として登録する（taskboard が繋がってい�
 #### Q3: 既存実装との関係
 - 関連する既存機能・画面・API（既知のもの）
 - 過去の関連タスク・issue（再開なら）
-- メモリディレクトリのコンテキスト名（既存再利用 or 新規）
 
 #### Q4: 出力先
-- メモリディレクトリパス（デフォルト確認）
 - 01 / 02以外に作る必要があるサブドキュメント（PRD、ドキュメントツール投稿用、関係者向けFAQ等）
 
 「○○についてどうしますか」ではなく「A / B / C / その他」の選択肢を示す。
@@ -80,23 +49,6 @@ Step 2〜6 を作業項目として登録する（taskboard が繋がってい�
 ### 2.2 曖昧なまま着手しない
 
 回答が曖昧（「適当に」「いい感じで」等）なら再質問し、Step 3 以降に入らない。
-
-### 2.3 05_log.md への記録
-
-質問と回答を逐語で記録する。
-
-```markdown
-## YYYY-MM-DD HH:MM - Step 2 要求深掘り
-
-**質問の文書 Q1: スコープ確定**
-- 質問: ...
-- ユーザー回答: ...
-
-**確定事項:**
-- 目的: ...
-- スコープ: 入る / 入らない を箇条書き
-- 制約: ...
-```
 
 ## Step 3: 既存実装調査（コードベースが正本）
 
@@ -137,7 +89,7 @@ SDK の型定義は実機の制約を保証しない。AI・外部 API 系は実
 
 ### 3.4 調査結果の記録
 
-結論を左右する発見だけを `05_log.md` に記録する。
+結論を左右する発見だけを 設計書 に記録する。
 
 ```markdown
 **Step 3 調査結果:**
@@ -146,7 +98,7 @@ SDK の型定義は実機の制約を保証しない。AI・外部 API 系は実
 - 公式仕様 Z: `<source URL>` 参照、要点は ...
 ```
 
-詳細は `20_implementation_notes.md` に別記してよい（01を書くときの参照源）。
+設計書の該当箇所に根拠を添える。
 
 ### 3.5 一覧対象の網羅確認
 
@@ -162,7 +114,7 @@ grep -nE '^\s+"[a-z-]+":' <キュー定義ファイル>
 ```
 
 - grep の件数と一覧表のエントリ数が違えば漏れがある。差分を特定して埋める
-- 検証コマンドと件数を05_log.md に記録する
+- 必要に応じて検証コマンドと件数を示す
 - 1つの usecase に複数のハンドラがまとまっていると見落としやすい。usecase 単位ではなく router 定義単位で数える
 - 部分列挙が意図なら「一部抜粋（全N件中）」と書く
 
@@ -191,7 +143,7 @@ Phase: Synthesize
 各 agent への共通指示:
 - ライティング規約（/writing-prose）
 - 禁止フレーズリスト
-- 既存実装の参照源（05_log.md / 20_implementation_notes.md）
+- 既存実装の参照源（コードのパスと該当箇所）
 - プロジェクトのアーキテクチャ参照（PJ の `.claude/context/` 等）
 
 ### 4.2 章構成
@@ -203,7 +155,7 @@ Phase: Synthesize
 複数案がある判断は中長期の最適で自分で決める。日程・金額・対外・既存パターンからの逸脱・スコープの縮小・要件の原文から一意に決まらない論点だけを質問の文書で確定する（SKILL.md「設計判断」）。
 
 - 採用案・不採用案・理由をセットにする
-- `30_decisions.md` か `99_history.md` に記録する（既存ファイルがあれば追記）
+- 設計書の該当箇所 に記録する（既存ファイルがあれば追記）
 - 01本文には結論だけを書く（背景は30・99に書く）
 
 ### 4.4 「別途決定」を残さない
@@ -248,7 +200,7 @@ Action Required を反映する前に、Read で実コードを確認する。
 - 後続フェーズで追加する内容を「現状に無いから差異」と判定していないか
 - メソッドのアクセス修飾子（public/private）
 
-事実と異なる Action Required は反映せず、05_log.md に「agent 誤判定」として記録する。
+事実と異なる Action Required は反映せず、理由をレビュー結果に含める。
 
 ## Step 6: 02 抽出 + 完了報告
 
@@ -279,11 +231,11 @@ SKILL.md「Step 6」の表に従う。
 ```bash
 # 禁止フレーズ
 grep -nE '要調査|TBD|TODO|要確認|要検討|追って確認|別途決定|要相談|場合によっては|必要に応じて' \
-  ${MEMORY_DIR}/memory/<dir>/{01_requirements_skeleton,02_system_requirements}.md
+  "${OUTPUT_DIR:?検証対象のディレクトリを指定}"/{01_requirements_skeleton,02_system_requirements}.md
 
 # 02 への How 混入チェック
 grep -nE 'Usecase|Repository|Service|Adapter|procedure\.ts|router\.ts|@injectable|prisma\.\w+\.\w+' \
-  ${MEMORY_DIR}/memory/<dir>/02_system_requirements.md
+  "${OUTPUT_DIR:?検証対象のディレクトリを指定}"/02_system_requirements.md
 ```
 
 両方とも0件が完了基準。
@@ -294,8 +246,8 @@ grep -nE 'Usecase|Repository|Service|Adapter|procedure\.ts|router\.ts|@injectabl
 ## 完了報告
 
 ### 作成ファイル
-- `${MEMORY_DIR}/memory/<dir>/01_requirements_skeleton.md`（<N> 行）
-- `${MEMORY_DIR}/memory/<dir>/02_system_requirements.md`（<N> 行）
+- `<出力先>/01_requirements_skeleton.md`（<N> 行）
+- `<出力先>/02_system_requirements.md`（<N> 行）
 
 ### 主要設計判断
 - Q1: 採用案 X（不採用案 Y、理由: ...）
