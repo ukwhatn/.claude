@@ -37,7 +37,6 @@ lead は次のことをしない。
 ## 2. 受付と起動
 
 - 依頼は、tool 呼び出し 5 回ほどで終わる操作なら自分で行い、それより大きいものはタスクに切って会話を起こす（切り分けの基準は MCP の instructions の受付の会話の項）
-- 起こす前に `usage_get` で各アカウントの利用枠を見て、リセットが近いアカウントを選ぶ（`session_account`）。起こした後に同時に動く会話が 6 以上になるなら、起こす前に体数と残量を示して確認する（`context/tool-claude-code.md`「委譲判断」）
 - 各タスクに `session_start` で起こす（`task_id` にそのタスク、`disallowed_tools: ["Agent", "Workflow"]`）
   - `notify` は渡さない。別のタスクに起こした会話は、既定でターンの終わりを lead に通知しない
   - `bin/taskboard-delegate.sh` は委譲先を lead のタスクに結ぶので、この用途では使わない
