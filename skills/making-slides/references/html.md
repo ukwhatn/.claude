@@ -26,7 +26,7 @@ cd <デッキのディレクトリ> && npm install
 ## 2. 構造
 
 - 1ページは `<div class="slides">` の中の `<section>` 1つ。縦に並べる子ページは `<section>` を入れ子にする（使うのは補足や付録を下に置くときだけ）
-- 見出しは `<h1>` に主張の文を書く。注記は `<p class="note">`（テーマがページの下端に置く）
+- 見出しは `<h1>` に主張の句を書く（`references/message-design.md` §3）。注記は `<p class="note">`（テーマがページの下端に置く）
 - 発表者ノートは `<aside class="notes">`。`S` キーで発表者表示を開く
 - 大きさは `Reveal.initialize` の `width: 1280, height: 720`。端の余白は `margin`（幅に対する割合）で取り、section に `padding` を付けない（印刷用の CSS が 0 にする）
 
