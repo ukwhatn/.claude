@@ -1,0 +1,12 @@
+{
+  "name": "slides-frames",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fontsource/noto-sans-jp": "^5.3.1"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1"
+  }
+}
