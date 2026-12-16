@@ -53,6 +53,8 @@ cd <デッキのディレクトリ> && npm install
 - 動きの実装をブラウザの機能（View Transitions・`@starting-style`・scroll-driven animation）で作るときは、`/modern-web-guidance` で作り方とブラウザの対応を確認する
 - 本文には最終状態の値と図を書き、動きはそこへ至る途中だけにする（テンプレートの数値の変化は、最終の値をマークアップに書き、表示したときに 0 から数える）。こうすると PDF・動きを減らす設定・JS の失敗のどれでも最終状態が残る
 - auto-animate の2つの `section` は、PDF でも2ページになる。設計表の1ページの中で段階を見せるなら、1つの `section` の中で fragment と CSS の動き（矢印を伸ばすなど）で作る
+- 矢じりは SVG の `marker`（`orient="auto"`）で描き、svg を `overflow: visible` にする（別の線分で描くと、曲線の向きと合わない）
+- 要素が画面をまたいで変形・移動する図が主役なら、reveal.js でなく frames の経路で作る（`references/frames.md`）
 - auto-animate は位置・大きさ・色・不透明度を補間する。要素の対応は `data-id` で明示する（`data-id` が無いと、reveal.js は要素の種類と文字で対応を推定するので、意図しない要素どうしが結ばれることがある）
 
 ## 4. 動きを減らす設定
@@ -86,6 +88,11 @@ uv run --with pymupdf python3 <このスキルのディレクトリ>/scripts/pdf
 - `prefers-reduced-motion: reduce` を有効にしたブラウザでも送り、動かずに最終状態が出るかを見る
 - 撮影は Playwright（MCP か `playwright-core`）の `page.keyboard.press("ArrowRight")` とスクリーンショットで行える。動きを減らす設定は、新しいページを `reducedMotion: "reduce"` で開いて再現する
 - PDF 版は §6 の検査と PNG の目視
+- 1つのファイルで渡すときは、`scripts/html_single.py` でまとめる（CSS・JS・画像・使う文字の書体を埋め込む）。出力したファイルだけを別のフォルダに置き、外への読み込みが無いことと、全ページと発表者表示を開き直して確認する
+
+```bash
+uv run --with pillow python3 <このスキルのディレクトリ>/scripts/html_single.py index.html dist/<名前>.html
+```
 
 ## 8. 既知の罠
 
