@@ -66,6 +66,12 @@ Chrome拡張は複数profileの同時接続をサポートするが、Connected 
    ~/.claude/bin/browser-login login --tab-mark <目印> --item <項目ID> [--timeout 120]
    ```
 
+   同じサービスの項目が複数あるときは、題から選ばない。別のアカウントで入ると、ログインは通っても権限の無い画面で止まる。入るアカウントが作業の前提（画面に出る組織・所有者など）から分かれば、ユーザー本人の `op` で項目のユーザー名をその値と照合し、一致した件数だけを見る（値は出力しない）。分からなければ、どの項目かをユーザーに問う
+
+   ```sh
+   op item get <項目ID> --format json | jq -r '.fields[] | select(.purpose=="USERNAME") | .value' | grep -c -x -F '<アカウント>'
+   ```
+
 3. 画面の操作（次へ・ログイン・パスキーでログイン のクリック）は自分で行う。ヘルパーは、ID・パスワード・TOTPの欄が出るたびに1回ずつ値を入れ、パスキーの要求には仮想認証器で応答する。状態は標準出力に1行1つのJSONで出る
    - **ヘルパーを起動してから止めるまでは、スナップショットを作るツール（`browser_click`・`browser_navigate`・`browser_snapshot`・`browser_find` など）を使わない。** playwrightのスナップショットは、パスワード欄に入った値を伏せずに書き出し、`.playwright-mcp/` のファイルにも残す。クリックと遷移は `browser_evaluate`（ボタンを文言で探して `click()`、遷移は `location.href`）で行い、画面は `browser_take_screenshot` で確認する（パスワードは伏せ字で写る）
      - ヘルパーが動いている間は、PreToolUse hook（`hooks/browser-login-guard.py`）が、playwrightとchrome-devtoolsのツールのうちスナップショットを返さないもの以外を拒否する。動いているかは、実行記録（`~/.local/state/browser-login/run-*.json`）のpidが生きているかで判定する
@@ -78,7 +84,7 @@ Chrome拡張は複数profileの同時接続をサポートするが、Connected 
 
 - `filled`（`field` が `username` / `password` / `totp`）: 値を入れた。次のボタンを押す。1桁ずつの欄の組に入力したときは `boxes` に欄の数が出る
 - `passkey-ready` / `passkey-asserted`: このマシン用のパスキーを入れた / 認証した
-- `origin-mismatch`: 入力欄のオリジンが、項目のURLのホストともそのサブドメインとも一致しないので入れなかった。正しいサイトなら、ユーザーに項目のURLの追加を頼む
+- `origin-mismatch`: 入力欄のオリジンが、項目のURLのホストともそのサブドメインとも一致しないので入れなかった。タブがそのサービスのページから転送されて来た、項目のURLと同じ登録ドメインのログインのホスト（`<サービス>.com` の項目に対する `login.<サービス>.com` など）なら、`browser-login stop` で終了させ、下の「項目のURLを追加する」でそのオリジンを追加してからログインし直す。それ以外のオリジンには値を入力せず、ユーザーに伝える
 - `fill-skipped`: 欄を見つけたが入力の直前に確認できなかった
 - `fill-abandoned`（`reason` が `digit-count-mismatch` / `digit-focus-lost`）: 1桁ずつの欄の組で、欄の数とコードの桁数が合わない / 入力の途中で次の桁の欄をfocusできなかったので、入力を中止した（入力済みの桁は空にした）。このヘルパーはTOTPを再入力しないので、送信せずに `browser-login stop` で止め、画面の欄の形を添えてユーザーに伝える
 - `already-running` / `busy`: 同じタブで別のヘルパーが動いている / このマシンで同じパスキーを使うログインが動いている。終わるのを待つ
@@ -93,6 +99,18 @@ Chrome拡張は複数profileの同時接続をサポートするが、Connected 
 ```
 
 起動したらサイトのパスキー追加の操作をする。トークンを置いたマシンの台数分、`--for-host` を変えて繰り返す。マシン名は各マシンの `scutil --get LocalHostName` の値。
+
+### 項目のURLを追加する
+
+ユーザー本人の `op`（1Passwordのアプリの承認が出ることがある）で、項目のURLにログインのオリジンを追加する。1Password CLI のJSONでの書き換えは項目に保存したパスキーを削除し、CLIからはパスキーの有無が見えないので、追加したら項目の題と追加したURLを報告し、パスキーが削除されていれば項目の履歴から戻せることを添える。
+
+```sh
+id=<項目ID>; origin=https://<ホスト>
+# 追加した後のURLを見る（書き換えない）
+op item get "$id" --format json | jq --arg o "$origin" '.urls += [{"href": $o}]' | op item edit "$id" --dry-run --format json | jq '[.urls[].href]'
+op item get "$id" --format json | jq --arg o "$origin" '.urls += [{"href": $o}]' | op item edit "$id" --format json >/dev/null
+~/.claude/bin/browser-login items | grep "$id"
+```
 
 ### CLIのブラウザ認可（gcloudなど）
 
