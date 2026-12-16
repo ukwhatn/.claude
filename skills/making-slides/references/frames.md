@@ -41,7 +41,7 @@ cd <デッキのディレクトリ> && npm install
 
 ## 4. 動き
 
-- `data-k`: 次のフレームの同じ値の要素へ、位置・大きさ・色・不透明度を補間して動く。数字の要素どうしなら `data-count` の値から数える
+- `data-k`: 次のフレームの同じ値の要素へ、位置・大きさ・色・不透明度を補間して動く。`data-k` の要素自身に `data-count` があり、前のフレームの同じ `data-k` の要素にも `data-count` があれば、前の値から数える
 - `data-shape`: 縦横を別々に伸縮する（箱・カード）。付けない要素は縦横比を保つ（文字が歪まない）
 - `data-from="<key>"`: 前のフレームのその要素の位置から出てくる（1つの箱から複数のカードが出るとき）
 - `data-in`: 新しく出る要素の出方（`fade`・`rise`・`drop`・`pop`・`grow`・`draw`）。`data-delay` で順をずらす
@@ -91,7 +91,7 @@ node build_script.mjs
 uv run --with pillow python3 <このスキルのディレクトリ>/scripts/html_single.py index.html dist/<名前>.html
 ```
 
-CSS・JS・画像・使う文字の書体を埋め込む。発表者の画面（`?presenter`）も同じファイルで動く。「台本の全体を開く」は script.html を別に読むので、1つのファイルだけを渡す相手には script.html も添える。
+CSS・JS・画像・使う文字の書体を埋め込む。発表者の画面（`?presenter`）も同じファイルで動く。JS の中で組み立てた画像のパス（`` `img/${n}.png` ``）は置き換えられず、検査でも見つからないので、画像のパスは文字列のまま書く。「台本の全体を開く」は script.html を別に読むので、1つのファイルだけを渡す相手には script.html も添える。
 
 ## 9. 既知の罠
 

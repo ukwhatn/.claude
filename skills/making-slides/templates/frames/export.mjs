@@ -61,7 +61,12 @@ try {
       document.documentElement.style.height = 'auto'; body.style.height = 'auto';
       body.style.display = 'grid'; body.style.gridTemplateColumns = 'repeat(4, 1920px)'; body.style.gap = '40px'; body.style.zoom = '0.2';
     });
-    await page.screenshot({ path: out, fullPage: true });
+    // 並べたページの範囲だけを切り出す（fullPage は縮める前の大きさで撮るので、外に余白が出る）
+    const clip = await page.evaluate(() => {
+      const rs = [...document.querySelectorAll('.page')].map((pg) => pg.getBoundingClientRect());
+      return { x: 0, y: 0, width: Math.ceil(Math.max(...rs.map((r) => r.right)) + 4), height: Math.ceil(Math.max(...rs.map((r) => r.bottom)) + 4) };
+    });
+    await page.screenshot({ path: out, clip, fullPage: true });
     console.log('sheet', out);
   } else {
     console.error('mode は pdf・shots・motion・sheet のどれか');

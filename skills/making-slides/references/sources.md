@@ -12,7 +12,7 @@
   - 使った箇所: 伝えるだけなら文書が既定、ライブの発表は相互作用が必要なとき
 - alley
   - 出典: Penn State「Scientific Presentations」（Alley の assertion-evidence の研究） https://writing.engr.psu.edu/research.html
-  - 使った箇所: 見出しを主張の文にし、下に視覚的な根拠を置く
+  - 使った箇所: 見出しを主張（投影は句、読む資料は文）にし、下に視覚的な根拠を置く
 - farkas
   - 出典: Farkas「Assessment of Alley's Slide Design」 https://faculty.washington.edu/farkas/dfpubs/Farkas-Assessment%20Of%20Alleys%20Slide%20Design.pdf
   - 使った箇所: 全ページに視覚的な根拠を要求する理由は無いという反論
@@ -42,7 +42,7 @@
 
 ## 食い違う点の採否
 
-- **全ページに図を置くか**: alley は見出しの文と視覚的な根拠の組を全ページに求め、farkas はその必要を否定する。見出しを主張の文にする点は両者が対立していないので既定にし、図は根拠を最もよく示せるときだけ置く（`references/message-design.md` §3）
+- **全ページに図を置くか**: alley は見出しの文と視覚的な根拠の組を全ページに求め、farkas はその必要を否定する。見出しを主張にする点は両者が対立していないので既定にし、図は根拠を最もよく示せるときだけ置く（`references/message-design.md` §3）
 - **投影の文字の大きさ**: a11y の出典で下限が 16〜24pt に割れる。遠い席を想定して 24pt を既定にし、18pt を下限にする（`references/visual.md` §1）
 - **文字量の目安**: duarte の数値は英語の語数で、実測の研究ではない。日本語の字数に換算した出典は見つからなかったので、数値ではなく「投影は語句と図、読む資料は文」という作り分けを規則にした（`references/deck-types.md` §1）
 - **コントラスト**: a11y の出典に 7:1 を求めるものがあるが、WCAG の AA（4.5:1、大きい文字は 3:1）を既定にした。投影機で暗い色が浮くことは、薄い灰色の本文を避ける規則で扱う
