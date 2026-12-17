@@ -3,24 +3,17 @@
 ## 変数
 BASE_BRANCH=develop
 
-## 品質チェック
+## コマンド
+<!-- コードから推測できないものだけ記載する。整形と lint は hook か CI で回し、ここには記載しない -->
 ```bash
-# TODO: PJに合わせて設定
-npm run lint
-npm run format
-npm run typecheck
-npm test
+<test command>      # CI と同じ確認
+<e2e command>       # あれば
 ```
 
-## 検証方針
+## 確認の方法
 
-AIエージェントには検証機構の供給が最も効果が高い。PJで以下を整備:
-
-- **テストコード**: 主要ロジックのユニット/統合テスト（コマンド: `<test command>`）
-- **E2Eテスト**: <PJに応じてPlaywright/Cypress等。コマンド: `<e2e command>`>
-- **スクリーンショット**: UI変更時は `docs/screenshots/` に変更前後を保存
-- **期待出力**: 主要コマンド/APIの fixture を `tests/fixtures/` 等に配置
-- **Stop Hook**: 必要に応じて `.claude/settings.json` の `Stop` でテスト自動実行
+- 変更は実際に動かして確認する。起動とテストデータの入れ方のうち、コードから読み取れないものだけ記載する: <手順>
+- 破れない規則（触らせないファイル・実行させないコマンド）は `.claude/settings.json` の deny か hook に置き、ここには理由を 1 文で記載する
 
 ## レビュー方針
 
@@ -32,7 +25,7 @@ AIエージェントには検証機構の供給が最も効果が高い。PJで�
 - **却下類型**: [レビュー指摘を却下した類型の蓄積先。同型の却下が繰り返されたらここに追記する]
 
 ## PJ固有ルール
-- [PJ固有のルールをここに記載]
+- [コードから読み取れない事情だけを、理由と一緒に記載する]
 
 <!--
 注意: PJ独自のサブエージェント呼び出し慣習（quality-checker / pr-reviewer 等を明示的に呼ぶ等）は記述しない。
