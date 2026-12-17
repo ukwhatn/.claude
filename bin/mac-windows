@@ -1,0 +1,73 @@
+#!/usr/bin/env -S python3 -I
+"""画面に出ている窓の番号（CoreGraphics の window ID）・持ち主の pid と名前・層を 1 行 1 つの JSON で出す。
+
+Peekaboo の `window list` はアプリを指定しないと使えず、層が 0 でない窓（OS が出す確認の画面など）を省く。
+その窓を `peekaboo see --window-id` で読むための番号を、ここで引く。窓の題は読まない（読むには画面収録の許可が要る）。
+
+  mac-windows [--pid PID] [--name 持ち主の名前]
+"""
+
+import argparse
+import ctypes
+import json
+
+CG = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+CF = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+PTR = ctypes.c_void_p
+CG.CGWindowListCopyWindowInfo.restype = PTR
+CG.CGWindowListCopyWindowInfo.argtypes = [ctypes.c_uint32, ctypes.c_uint32]
+CF.CFArrayGetCount.restype = ctypes.c_long
+CF.CFArrayGetCount.argtypes = [PTR]
+CF.CFArrayGetValueAtIndex.restype = PTR
+CF.CFArrayGetValueAtIndex.argtypes = [PTR, ctypes.c_long]
+CF.CFDictionaryGetValue.restype = PTR
+CF.CFDictionaryGetValue.argtypes = [PTR, PTR]
+CF.CFStringCreateWithCString.restype = PTR
+CF.CFStringCreateWithCString.argtypes = [PTR, ctypes.c_char_p, ctypes.c_uint32]
+CF.CFStringGetCString.restype = ctypes.c_bool
+CF.CFStringGetCString.argtypes = [PTR, ctypes.c_char_p, ctypes.c_long, ctypes.c_uint32]
+CF.CFNumberGetValue.restype = ctypes.c_bool
+CF.CFNumberGetValue.argtypes = [PTR, ctypes.c_int, PTR]
+CF.CFRelease.argtypes = [PTR]
+UTF8, SINT64 = 0x08000100, 4
+ON_SCREEN_ONLY, EXCLUDE_DESKTOP = 1, 16
+
+
+def windows() -> list[dict]:
+    keys = {k: CF.CFStringCreateWithCString(None, k.encode(), UTF8)
+            for k in ("kCGWindowNumber", "kCGWindowOwnerPID", "kCGWindowOwnerName", "kCGWindowLayer")}
+
+    def number(d, key):
+        v, out = CF.CFDictionaryGetValue(d, keys[key]), ctypes.c_int64()
+        return out.value if v and CF.CFNumberGetValue(v, SINT64, ctypes.byref(out)) else None
+
+    def text(d, key):
+        v, buf = CF.CFDictionaryGetValue(d, keys[key]), ctypes.create_string_buffer(256)
+        return buf.value.decode(errors="replace") if v and CF.CFStringGetCString(v, buf, 256, UTF8) else ""
+
+    listed = CG.CGWindowListCopyWindowInfo(ON_SCREEN_ONLY | EXCLUDE_DESKTOP, 0)
+    try:
+        return [{"window_id": number(d, "kCGWindowNumber"), "pid": number(d, "kCGWindowOwnerPID"),
+                 "owner": text(d, "kCGWindowOwnerName"), "layer": number(d, "kCGWindowLayer")}
+                for d in (CF.CFArrayGetValueAtIndex(listed, i) for i in range(CF.CFArrayGetCount(listed)))]
+    finally:
+        CF.CFRelease(listed)
+        for k in keys.values():
+            CF.CFRelease(k)
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="mac-windows", description="画面に出ている窓の番号・持ち主・層を出す")
+    p.add_argument("--pid", type=int)
+    p.add_argument("--name", help="持ち主の名前（部分一致）")
+    args = p.parse_args()
+    for w in windows():
+        if args.pid is not None and w["pid"] != args.pid:
+            continue
+        if args.name and args.name not in w["owner"]:
+            continue
+        print(json.dumps(w, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
