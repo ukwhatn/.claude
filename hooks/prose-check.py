@@ -5,13 +5,15 @@ writing-prose の原則2と prose.md §2-5（書き言葉の語彙）、原則1�
 語だけが減り、名指ししていない語は規則の後も残り続けたため、書いた後に機械で数える。検出は
 skills/writing-prose/scripts/check_register.py に任せ、ここは渡す経路だけを受け持つ。
 
-- PreToolUse（外へ出す送信・taskboard への提示）: 本文に該当があれば1回だけ deny して該当を返す。
+- PreToolUse（外へ出す送信と、taskboard の文書の送る文面 drafts の本文）: 本文に該当があれば1回だけ deny して該当を返す。
+  taskboard の文書の本文・質問とレビューの依頼は、ユーザーへの説明なので検査しない（平易さと簡潔さを優先する）。
   同じ本文の2回目は通す（引用として残す語や、媒体のテンプレートが定める表があるため）。
   送信の判定は skill-gate.py の MCP の一覧と同じで、入力の文字列を入れ子まで読む。Bash の gh は見ない
   （シェルのコマンドから本文を取り出すとパスと cd の解釈を抱えるため。gh の投稿は skill-gate.py が
   writing-prose の発動を強制し、writing-prose の手順が check_register.py を実行する）
 - Stop: 直前の返答を検査し、該当を状態ファイルに書く（返答のたびに止めると、書き直しで返答が二重になるため）
 - UserPromptSubmit: 前の返答に該当があったときだけ、1行の注意を additionalContext で入れる
+  （Stop と UserPromptSubmit は返答を検査したいときだけ登録する。作者の settings.json は PreToolUse だけを登録する）
 
 かなと漢字を含まない文は日本語でないとみなして検査しない。subagent の中（agent_id がある）と、
 入力・本文が読めないときも何もしない。
@@ -31,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # 検査器は hook から見た相対の位置で探す。手元は skills/ の下、plugin は skills/ に置くとスキルとして読まれるので lib/ の下
 CHECKERS = [os.path.join(HERE, "..", base, "writing-prose", "scripts", "check_register.py") for base in ("skills", "lib")]
 SKILL_GATE = os.path.join(HERE, "skill-gate.py")
-PRESENT_MCP = re.compile(r"^mcp__taskboard__(doc_publish|ask_user|review_request)$")
+DRAFT_MCP = re.compile(r"^mcp__taskboard__doc_publish$")
 MAX_LISTED = 15
 
 
@@ -55,14 +57,6 @@ def is_japanese(text: str) -> bool:
     return re.search(r"[ぁ-ゟ゠-ヿ一-鿿]", text) is not None
 
 
-def read_text(path: str, cwd: str) -> str:
-    try:
-        with open(os.path.join(cwd, os.path.expanduser(path)), encoding="utf-8") as f:
-            return f.read()
-    except (OSError, UnicodeDecodeError):
-        return ""
-
-
 def strings_in(value) -> list[str]:
     """入力の文字列を入れ子（ask_user の questions[].options[] など）まで集める。
     キーは整列して読む（同じ入力をキーの順序を変えて再実行しても、同じ本文として扱うため）。"""
@@ -75,24 +69,17 @@ def strings_in(value) -> list[str]:
     return []
 
 
-def without_replaced_text(tool_input: dict) -> dict:
-    """doc_publish の changes から before（置き換える前の既存の文）を除く。引用なので、書き換えると提示が今のファイルと食い違う。"""
-    changes = tool_input.get("changes")
-    if not isinstance(changes, list):
-        return tool_input
-    kept = [{k: v for k, v in item.items() if k != "before"} if isinstance(item, dict) else item for item in changes]
-    return {**tool_input, "changes": kept}
-
-
 def outgoing_text(data: dict, skill_gate) -> str | None:
     tool_name = data.get("tool_name") or ""
     tool_input = data.get("tool_input") or {}
-    if not (skill_gate.OUTWARD_MCP.match(tool_name) or PRESENT_MCP.match(tool_name)):
+    if DRAFT_MCP.match(tool_name):
+        # 文書は送る文面（drafts の本文）だけを読む。本文・質問・修正の提示はユーザーへの説明なので検査しない
+        drafts = tool_input.get("drafts")
+        texts = [d["body"] for d in drafts if isinstance(d, dict) and isinstance(d.get("body"), str)] if isinstance(drafts, list) else []
+    elif skill_gate.OUTWARD_MCP.match(tool_name):
+        texts = strings_in(tool_input)
+    else:
         return None
-    texts = strings_in(without_replaced_text(tool_input))
-    path = tool_input.get("path")
-    if tool_name.endswith("__doc_publish") and isinstance(path, str):
-        texts.append(read_text(path, data.get("cwd") or os.getcwd()))
     text = "\n\n".join(t for t in texts if t.strip())
     return text or None
 
@@ -140,9 +127,8 @@ def pre_tool_use(data: dict, session_id: str) -> None:
     if not text or not is_japanese(text):
         return
     checker = load_checker()
-    # taskboard への提示は ukwhatn が読む文なので、相手に出す文面の語は下書きのコードブロックの中だけで数える
-    outbound = "fences" if PRESENT_MCP.match(data.get("tool_name") or "") else "all"
-    findings = checker.check(text, outbound=outbound)
+    # 検査する文はどれも相手に送る文面なので、相手に出す文面の語も全体で数える
+    findings = checker.check(text, outbound="all")
     if not findings or not first_denial(session_id, text):
         return
     listed = "\n".join(checker.format_finding(f) for f in findings[:MAX_LISTED])

@@ -64,6 +64,16 @@
             "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/ask-gate.py\""
           }
         ]
+      },
+      {
+        "matcher": "mcp__taskboard__(doc_publish|slack_reply)|mcp__slack.*|mcp__google-workspace__.*_draft|mcp__github.*|mcp__atlassian.*|mcp__claude_ai_Atlassian__.*|mcp__discord.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/prose-check.py\"",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SessionStart": [
