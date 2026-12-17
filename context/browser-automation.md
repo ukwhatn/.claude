@@ -112,6 +112,26 @@ op item get "$id" --format json | jq --arg o "$origin" '.urls += [{"href": $o}]'
 ~/.claude/bin/browser-login items | grep "$id"
 ```
 
+### Apple Accountの確認コード（このMacに許可の画面が出るとき）
+
+Appleの2ファクタ認証は、同じApple AccountでサインインしているMacに許可の画面を表示し、許可するとそこに確認コードを表示する。作業しているMacがそのApple Accountでサインインしていれば、ユーザーに頼まずに次の手順で入力する。許可とコードの画面はユーザーの画面を塞ぐので、画面が出たらほかの調べものを挟まずに続けて行う。始める前に、許可の画面が出ても押さずに待つことと、1分たって残っていれば自分で入力してよいことをユーザーに伝える。Peekabooの使い方は `context/mac-ui-automation.md`。
+
+1. `browser-login` でIDとパスワードを入力し、サインインのボタンを押す。ボタンは値を入力した直後と送信中に無効になり、無効のときに押しても届かないので、`disabled` が外れてから押す。押した後に無効に変われば送れている（2ファクタ認証の画面が出るまで20秒ほどかかることがある）
+2. 2ファクタ認証の画面（確認コードの6つの欄）が出たら `browser-login stop` で停止する。パスワードの欄はもう無いので、停止した後はスナップショットを作るツールも使用できる
+3. 許可とコードの画面はOSのプロセス `FollowUpUI` が表示する。窓の番号を取得して読み、「許可する」を押す
+
+   ```sh
+   ~/.claude/bin/mac-windows --pid "$(pgrep -x FollowUpUI)"
+   B="$HOME/Library/Application Support/Peekaboo/bridge.sock"
+   # data.snapshot_id と、ボタンの data.ui_elements[].id を読む
+   ~/.local/bin/peekaboo see --window-id <窓の番号> --tree --no-screenshot --json --bridge-socket "$B"
+   ~/.local/bin/peekaboo click --on <「許可する」のid> --snapshot <snapshot_id> --window-id <窓の番号> --json --bridge-socket "$B"
+   ```
+
+4. 許可すると、コードの画面が別の窓で表示される（`mac-windows` で番号を取得し直して読む）。コードは1桁ずつ空白で区切った文字で出るので、空白を除いた6桁を使う
+5. 6つの欄（`maxLength` が無く、aria-labelに「確認コード」を含む）に1桁ずつ入力する。`browser_evaluate` で各欄に値を設定して `input` イベントを送ると受け付けられ、6桁目で送信されて「このブラウザを信頼しますか？」に進む
+6. `pgrep -x FollowUpUI` でコードの画面が残っていないかを確認し、残っていれば読み直した新しいsnapshotで「完了」を押す
+
 ### CLIのブラウザ認可（gcloudなど）
 
 CLIが localhost に受け口を立ててブラウザで認可させるログイン（`gcloud auth login`・`gcloud auth application-default login` など）も、ユーザーに頼む前に自動化Chromeで行う。受け口が localhost なので、CLIと自動化Chromeが同じマシンにあるときだけ使用できる。
