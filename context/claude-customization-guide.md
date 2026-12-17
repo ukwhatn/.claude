@@ -14,7 +14,7 @@ user-level / project-level共通の指示ファイル（CLAUDE.md・skills・con
 | **CLAUDE.md** | ほぼ全タスクで普遍的に必要な最小限の文脈（stack / repoマップ / 主要コマンド / 非自明な規約 / 検証方法） | 毎セッション冒頭に全ロード。長くなると全指示の影響が弱まる |
 | **Skill** | 特定タスク限定の手続き知識・大きな参照資料・決定論的スクリプト | メタデータのみ常駐、本体は必要時ロード |
 | **context/（@なし参照）** | タスク限定の詳細ガイド（Read-when誘導で必要時に読む） | 常駐コストゼロ。トリガー条件の明記が必要 |
-| **Hook / permissions.deny** | 破られると困る決定論的ガード | モデル判断に依存せず強制できる |
+| **Hook / permissions.deny** | 破られると困る決定論的ガード。特に、1回の誤りを取り消せない操作（未コミットの変更の破棄・secret の読み出し・公開・データの削除） | モデル判断に依存せず強制できる。文面の「しない」は最後までモデルの判断に残る |
 | **Subagent** | 多数ファイル読み・探索・独立レビュー | 別文脈で実行し結論だけを返す |
 | **linter / formatter** | フォーマット・import順・インデント | LLMより速く安く一貫する |
 
@@ -92,7 +92,7 @@ user-level / project-level共通の指示ファイル（CLAUDE.md・skills・con
 
 ### 保守
 - 1行追加してよいのは「Claudeが実際に犯した間違いをその行が防げた」時だけ。仮想のルールを追加しない
-- 3回言っても直らないルールはhook / permissions.denyへ格上げする
+- 3回言っても直らないルールはhook / permissions.denyへ格上げする。1回の誤りを取り消せない操作は、破られる前から deny・hook・CI で強制する。強制にした後も指示ファイルに理由付きの1文を残す（Codex は settings.json を読まず、auto mode の分類器は起動時の CLAUDE.md を判断の材料にするため）
 - 日本語の指示ファイル・スキルを編集したら `skills/writing-prose/scripts/check_register.py` を通し、該当を修正する（指示ファイルの話し言葉は、それを読んだモデルの出力に写るため）。字義どおりの用法と、UI 文言の例は残してよい。同時に出る候補（§2-6 の載せないもの、§2-4 の同じ文末の連続）は、編集した行に出たものだけ見る
 - 見直しには `/doctor prompt-audit` を使う（旧世代のモデル向けの記述・存在しないファイルやコマンドへの参照・ファイル間の矛盾を検出する。Claude Code 2.1.283以降）。そのうえで矛盾・重複・no-op行（デフォルト挙動を変えない行）を削除する
 - 望ましくない動作の修正指示を追記し、古い指示を削除する。コードレビューは新ルールの最良の供給源（PRで見つかった未文書化規約をCLAUDE.mdへ）
@@ -117,6 +117,14 @@ skillを作る・修正するときの原則（いつSkillにするか・frontma
 - **証拠を出させる**: 成功を主張させず、test出力・実行コマンド・スクリーンショットを提示させる
 - adversarial reviewer（gapを探せと指示されたレビュアー）は健全な実装でもgapを報告しがち。レビュアー側で観点を絞ると報告自体が減るため、絞り込みは受け取った側（lead）のフィルタで行う（運用: `context/agent-cli-guide.md`「Severity別のlead判断」）
 - 繰り返し破られるCLAUDE.mdルールはhookに格上げする（CLAUDE.mdに意図、hookで強制の二重化）
+- Stop hook でターンの終了を拒否するのは exit 2（stderr がモデルに渡る）。テストの失敗をそのまま exit 1 で返すと hook の故障として扱われ、モデルはそのまま終える
+
+### 権限の規則で止められる範囲（Claude Code 2.1.322 時点。出典 permissions.md・permission-modes.md）
+
+- deny は `bypassPermissions` を含むどのモードでも効く。allow は `bypassPermissions` では効かない。ask は `bypassPermissions` でもプロンプトを表示するので、無人の会話は答えが来るまで進まない
+- Bash の規則はコマンドの文字列だけを見る。`&&`・`;`・`|`・サブシェルで繋いだ中の一致は検出するが、絶対パスでの起動（`/bin/rm`）、`sh -c '…'`、`git -C <dir> push` のようにオプションを挟んだ形は検出しない。文字列全体を自分の判定で見るなら PreToolUse hook にする
+- `Read` の deny は Read・Grep・Glob と、ファイルを名指しした `cat`・`head`・`sed` を拒否する。`source .env`・`grep -r`・スクリプトの中の読み出しは拒否しない。コマンドが起動した先の読み書きまで拒否できるのは sandbox だけ
+- auto mode の `autoMode` は `~/.claude/settings.json`・managed settings・`--settings` からだけ読まれ、リポジトリの `.claude/settings*.json` からは読まれない
 
 ## 6. コンテキスト最適化
 
@@ -144,6 +152,7 @@ skillを作る・修正するときの原則（いつSkillにするか・frontma
 - 決定論的に判定できる禁止事項（コマンドパターン・パス書き込み）
 - フォーマット・スタイル規約（linter/formatterの仕事）
 - 3回以上破られた散文ルール
+- 1回の誤りを取り消せない操作の規則が、文面にしか無いもの（スキルや定期実行の中だけの規則は user-level の deny にできないので、その起動の `--settings`・`--disallowedTools` か hook で扱う）
 
 **(c) Skill化・Read-when化すべき塊**
 - 特定タスクでしか使わない手続き知識が常駐している（CLAUDE.md内の長大セクション、@importされた大型ガイド）
