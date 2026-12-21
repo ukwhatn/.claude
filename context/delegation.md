@@ -14,21 +14,21 @@ taskboard の MCP の tool の使い方は `skills/taskboard/SKILL.md`、herdr C
 |---|---|
 | **委譲先自身がファイルを書く**（実装・ファイル生成・issueやレポートの作成） | **会話**（`bin/taskboard-delegate.sh`）。使えなければ **pane**（`bin/herdr-delegate.sh`） |
 | **委譲先はファイルを書かず、結果をleadに返す**（`Explore` による探索、複数観点のレビュー報告、freshな単発判定） | Agent tool |
-| codex に振る（下の「モデルの選択」の codex の列） | 会話（`session_start` の `kind: codex`。下の「codexに委譲するとき」の確認をしてから使う）か pane（`bin/herdr-delegate.sh --kind codex`）。ファイルを書かない委譲（調査・advisor）に限り、lead が背景で実行する `codex exec` でもよい（`context/agent-cli-guide.md`「基本コマンド」の形。続きは `codex exec resume` に初回と同じフラグを付ける） |
+| codex に振る（下の「モデルの選択」の codex の列） | 会話（`bin/taskboard-delegate.sh --engine codex`。下の「codexに委譲するとき」の確認をしてから使う）か pane（`bin/herdr-delegate.sh --kind codex`）。ファイルを書かない委譲（調査・advisor）に限り、lead が背景で実行する `codex exec` でもよい（`context/agent-cli-guide.md`「基本コマンド」の形。続きは `codex exec resume` に初回と同じフラグを付ける） |
 
 書き込みの有無で切るのは、中断したときに失われるものが違うため。`Explore` は書き込み不可なので、中断しても再実行すれば同じ結論に戻れる。ファイルを書く委譲が中断すると、書きかけの作業文脈が失われ、成果物が不完全な状態でディスクに残る（どこまで書けているかをleadが読み直して判断することになる）。会話とpaneなら、委譲先が利用枠の上限に当たっても、戻ったときに続きから再開する（会話は taskboard が続きを送り、pane は Claude Code の `autoContinueAtUsageLimit` が続ける）。
 
-ファイルを書く委譲で会話を先に選ぶのは、完了を taskboard が lead に届けるため。lead はスクリプトの完了を Bash で持ち続けなくてよく、委譲先の返事と履歴は端末の画面でなく `session_history` で読める。会話は taskboard の daemon が動かす Claude Code（stream-json）なので、lead が taskboard の会話の中にいるときだけ使える。そうでないときはスクリプトが `not_in_taskboard` を返すので、pane の経路に移る（下の「フォールバック」）。
+ファイルを書く委譲で会話を先に選ぶのは、完了を taskboard が lead に届けるため。lead はスクリプトの完了を Bash で持ち続けなくてよく、委譲先の返事と履歴は端末の画面でなく `session_history` で読める。会話は taskboard の daemon が動かす Claude Code か codex なので、lead が taskboard の会話の中にいるときだけ使える。そうでないときはスクリプトが `not_in_taskboard` を返すので、pane の経路に移る（下の「フォールバック」）。
 
 ## モデルの選択
 
 委譲先のモデルと effort は経路によらず用途で決め、毎回明示する。会話もpaneも `--model` と `--effort` で渡し（effort を省くとスクリプトが `effort_invalid` で止める。省いて起こすと user settings に保存された effort で動くため）、Agent toolは `model` パラメータで渡す。Agent toolは `model` を省略すると親セッションのモデルを継承し、調査1本に親と同じ大きいモデルを使うことになるため。親と同じモデルが必要だと判断したときは、そのモデル名を明示する。`model` の無いAgent tool呼び出しはPreToolUse hook（`hooks/agent-model-required.py`）が拒否する（`fork` は常に親モデルで動くので対象外）。
 
-codexは外部レビューを含めて用途によらず `gpt-6.3-astra` を使い、ほかのcodexのモデルは使わない。公開の指標（Artificial Analysis Intelligence Index とタスクあたりの費用、2026-12時点）で、Claudeと同じ値を約4〜5分の1の費用で記録しているため（gpt-6.3-astra の xhigh は62・約$2.7、max は64・約$6.1。Claude Fable 5.2 の xhigh は62・約$15、max は64.8・約$27。Opus 5.5 の max は59・約$10）。codexの枠が週の単位で区切られているPC（`python3 ~/.claude/codex-usage.py --show` の `monthly` と `credits` が null で、`primary` がある）では、下の表でcodexの列に値がある委譲をcodexに振り、Claudeの枠はleadと、codexの列が「—」の委譲に回す。ファイルを書く委譲（表の実装の2行）は、codexを会話かpaneで起動できるときだけcodexに振り、できなければClaudeで行う（`codex exec` はworktreeを作らず、背景の実行の上限で打ち切られると書きかけの成果物が残るため）。月間の上限かcreditしか無いPCでは、委譲で使い切ると外部レビューまで止まるので、codexは外部レビューに温存し、委譲はClaudeで行う。委譲先を同時に6体以上起こす確認（`context/tool-claude-code.md`「委譲判断」）では、Claudeとcodexの枠の残量を並べ、一部をcodexに振る案を添えて聞く。振るときは下の「codexに委譲するとき」に従う。
+codexは外部レビューを含めて用途によらず `gpt-6.3-astra` を使い、ほかのcodexのモデルは使わない。公開の指標（Artificial Analysis Intelligence Index とタスクあたりの費用、2026-12時点）で、Claudeと同じ値を約4〜5分の1の費用で記録しているため（gpt-6.3-astra の xhigh は62・約$2.7、max は64・約$6.1。Claude Fable 5.2 の xhigh は62・約$15、max は64.8・約$27。Opus 5.5 の max は59・約$10）。codexの枠が週の単位で区切られているPC（`python3 ~/.claude/codex-usage.py --show` の `monthly` と `credits` が null で、`primary` がある）では、下の表でcodexの列に値がある委譲をcodexに振り、Claudeの枠はleadと、codexの列が「—」の委譲に回す。ファイルを書く委譲（表の指示書で決まっている実装の行）は、codexを会話かpaneで起動できるときだけcodexに振り、できなければClaudeで行う（`codex exec` はworktreeを作らず、背景の実行の上限で打ち切られると書きかけの成果物が残るため）。設計判断を含む実装と文書生成はcodexに振らない（公開の評価で、リポジトリについての質疑と画面の画像を読む不具合の修正はOpus 5.5が上回り、日本語の文章を比べた評価が無いため）。月間の上限かcreditしか無いPCでは、委譲で使い切ると外部レビューまで止まるので、codexは外部レビューに温存し、委譲はClaudeで行う。委譲先を同時に6体以上起こす確認（`context/tool-claude-code.md`「委譲判断」）では、Claudeとcodexの枠の残量を並べ、一部をcodexに振る案を添えて聞く。振るときは下の「codexに委譲するとき」に従う。
 
 | 用途 | 会話・pane の Claude | codex（`gpt-6.3-astra`） | Agent tool |
 |---|---|---|---|
-| 設計判断を含む実装・原因の分からない不具合の修正・文書生成・監督しない長時間の実行 | `opus`、effort `medium` | effort `high` | 会話かpaneで行う（ファイルを書く委譲はAgent toolを使わない） |
+| 設計判断を含む実装・原因の分からない不具合の修正・文書生成・監督しない長時間の実行 | `opus`、effort `medium` | — | 会話かpaneで行う（ファイルを書く委譲はAgent toolを使わない） |
 | 受け入れ条件と変更箇所が指示書で決まっている実装（原因の分かった不具合の修正・既知パターンの適用・リネームや横展開） | `sonnet`、effort `medium` | effort `medium` | 同上 |
 | コードを書かない調査（コード内のファイル探し・ログ / テスト出力の読み取り・Web / 文書の収集と要約） | `sonnet` | effort `medium` | `model: "sonnet"`。コード内の探索は `subagent_type: "Explore"`、Web / 外部資料は `general-purpose` |
 | 複数観点のレビュー報告・freshな単発判定（結果をleadが検証する） | — | — | `model: "opus"` |
@@ -68,10 +68,10 @@ codexを起動する前に枠を確認する（`python3 ~/.claude/codex-usage.py
 どちらのスクリプトも指示書の先頭に定型ヘッダを自動で前置きするので、ヘッダの内容は指示書に書かない。ヘッダとタスク本文が食い違ったときはタスク本文が優先する、とヘッダ自身に明記してある。ヘッダが伝えるのは次の3つ。
 
 - 連絡経路: 問い合わせと完了の連絡の方法。会話はそのターンの最後の返事に書いてターンを終える（taskboard が lead に届ける）。Claude Codeのpaneは `SendMessage` で `--lead-name` の宛先、codexのpaneは `herdr agent prompt` でleadのpane ID
-- 再委譲の禁止: 子エージェントを起動しない。会話とclaudeのpaneでは起動時にAgent / Workflow toolを外す（`--disallowedTools`）ので、タスク本文でも解除できない。作業を分けたいなら、leadが分けて各委譲先を起こす
-- 委譲先モデルごとの作法: Claude の全モデルに「最後まで終えて止まる・頼まれていない追加をしない・実際のチェックを走らせる」、Haikuには今日の日付、Fableには「宣言で終えない・別件を直さない・結果から書く」が入る。指示書に追記しない
+- 再委譲の禁止: 子エージェントを起動しない。Claudeの会話とpaneでは起動時にAgent / Workflow toolを外す（`--disallowedTools`）ので、タスク本文でも解除できない。codexは会話でもpaneでもtoolを外せないので、ヘッダの指示だけになる。作業を分けたいなら、leadが分けて各委譲先を起こす
+- 委譲先モデルごとの作法: 全モデルに「最後まで終えて止まる・頼まれていない追加をしない・実際のチェックを走らせる」、Haikuには今日の日付、Fableには「宣言で終えない・別件を直さない・結果から書く」、codexの会話には「push と PR は lead が行う」が入る。指示書に追記しない
 
-実装を委譲し、委譲先に自分の成果物の外部レビュー（`codex exec`）まで回させたいときは `--allow-review` を付ける（どちらのスクリプトも同じ）。Agent / Workflow toolは外したままなので、codexが使えないときのfable subagentでの代替（`context/agent-cli-guide.md`）は委譲先ではできず、leadに戻ってくる。調査の委譲には付けない（調査の成果物はleadが検証する）。
+実装を委譲し、委譲先に自分の成果物の外部レビュー（`codex exec`）まで回させたいときは `--allow-review` を付ける（どちらのスクリプトも同じ）。codexの会話には付けられない（自分の成果物を同じベンダーでレビューすることになるため、スクリプトが `allow_review_claude_only` で拒否する）。Agent / Workflow toolは外したままなので、codexが使えないときのfable subagentでの代替（`context/agent-cli-guide.md`）は委譲先ではできず、leadに戻ってくる。調査の委譲には付けない（調査の成果物はleadが検証する）。
 
 ### `~/.claude` の追跡ファイルを委譲先に直接書かせない
 
@@ -97,6 +97,7 @@ user-level設定の変更は同じターン内でcommit・pushまで完了させ
 - `--task-id` には lead 自身のタスク（SessionStart の案内の番号か `task_get`）を渡す。委譲先はそのタスクに結ばれ、ボードとアプリの会話の画面に出る
 - `--worktree-branch` を付けると、`--cwd` の repo から worktree を切って、その中で動かす（同じ repo を複数の委譲先に並べて編集させるとき。担当ファイルを重ねない規定は `context/tool-claude-code.md`）
 - 承認は `bypassPermissions` で、Agent と Workflow の tool は外して起こす（スクリプトが付ける）
+- codex に振るときは `--engine codex --model gpt-6.3-astra` を付け、effort は表の codex の列の値を渡す。承認 `never`・sandbox なしで動く（Claude の `bypassPermissions` と同じ扱い）
 - 起動結果の conversation_id で担当を特定する。再開時は session_list で二重起動を防ぐ。
 - 並列に回すときは、体数分を続けて呼ぶ（待たないので、1回ずつ返りを見てから次を呼び出せる）
 
@@ -175,13 +176,13 @@ user-level設定の変更は同じターン内でcommit・pushまで完了させ
 
 いつ振るかは「モデルの選択」に従う。ここはcodexに振ると決めた後の差分。
 
-- taskboard の会話（`session_start` の `kind: codex`）で起動したら、最初のターンが応答したことを `session_history` で確認する。taskboard は自分で検証したバージョンの codex で会話を起動し、codex の自動更新に追従しないことがある。そのバージョンに提供されていないモデルを指定すると、最初のターンが返事なしで終わり、エラーの本文（`model_not_found`）は taskboard の履歴に残らず、codex の記録（`~/.codex/sessions/` の `task_complete`）にだけ残る。そのときは pane か `codex exec` に移る
-- codexでは Claude Code の hook（スキルの発動・PR の提出前の確認・文章の検査を強制する関門）が動かない（codex にも PreToolUse などの hook の機構はあるが、これらの関門を移植していない）。指示書に、作業で使うスキル（`$writing-code`・`$commit`・`$self-review`・`$create-draft-pr`・`$writing-prose` のうち当たるもの）を名指しで記載する
+- taskboard の会話（`taskboard-delegate.sh --engine codex` か `session_start` の `kind: codex`）で起動したら、最初のターンが応答したことを `session_history` で確認する。taskboard は自分で検証したバージョンの codex で会話を起動し、codex の自動更新に追従しないことがある。そのバージョンに提供されていないモデルを指定すると、最初のターンが返事なしで終わり、エラーの本文（`model_not_found`）は taskboard の履歴に残らず、codex の記録（`~/.codex/sessions/` の `task_complete`）にだけ残る。そのときは pane か `codex exec` に移る
+- codexでは PR の前の `/self-review` を強制する hook（`hooks/pr-gate.py`）が動かない。codexの委譲先には commit までを任せ、push と PR の作成・更新は lead が `/self-review` を通して行う（会話はヘッダが伝える。paneでは指示書に記載する）
 - 指示書に、別のエージェント（codex の multi-agent、`claude`・`codex`・`cursor-agent` の起動）を使わないことを記載する（委譲はleadから委譲先の2段までにするため。`context/tool-claude-code.md`「委譲判断」）
 - MCPを使う作業は、承認バイパスで起動する（paneは本スクリプトが付ける。`codex exec` は `--dangerously-bypass-approvals-and-sandbox` を付ける）。`codex exec --sandbox read-only` ではMCPツールを呼び出せない
 - codexが使うMCPは `~/.codex/config.toml` にマシンごとに設定する（手順は `context/multi-agent-setup.md`「CodexにMCPサーバーを足す」）。委譲する前に、codexから実際にツールを1回呼んで使えることを確認する。設定の一覧に出ていることでは確認したことにならない
 - 同じMCPサーバーでも、codexから見えるツール名がClaudeと違うことがある。Claude向けに書いた指示書を流用するときは、ツール名をcodex側で確認した名前に修正する
-- 完了の通知と問い合わせは `herdr agent prompt` でleadのpane ID宛てに送る（codexにSendMessageは無い）。ヘッダが宛先を案内するので、指示書には宛先を書かない
+- paneのcodexは、完了の通知と問い合わせを `herdr agent prompt` でleadのpane ID宛てに送る（codexにSendMessageは無い）。ヘッダが宛先を案内するので、指示書には宛先を書かない
 
 ### 委譲先とのやり取り（pane）
 

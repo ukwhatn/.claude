@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# taskboard の会話（daemon が stream-json で動かす Claude Code）へ作業を委譲する。
+# taskboard の会話（daemon が stream-json で動かす Claude Code か codex）へ作業を委譲する。
 # 指示書に委譲ヘッダを前置きして一時ファイルに置き、会話を起こして最初の発言で読ませる。完了は待たない。
 # 委譲先のターンが終わるたびに、taskboard が最後の返事を lead（この会話）に人の発言として入れる。
 # 規定と使い方: ~/.claude/context/delegation.md
@@ -10,6 +10,7 @@ set -u
 
 TASK=""
 TASK_ID=""
+ENGINE="claude"
 MODEL=""
 EFFORT=""
 TITLE=""
@@ -26,16 +27,19 @@ usage() {
   cat >&2 <<'USAGE'
 usage: taskboard-delegate.sh --task <指示書の絶対パス> --task-id <taskboard のタスク番号> --model <model> --effort <effort> [options]
 
-  --model MODEL            haiku|sonnet|opus|fable
+  --engine ENGINE          claude|codex（既定: claude）
+  --model MODEL            claude: haiku|sonnet|opus|fable、codex: codex のモデル名（gpt-6.3-astra）
   --effort EFFORT          low|medium|high|xhigh|max
   --title TEXT             会話の題（ボードと知らせに出る）
   --cwd PATH               作業ディレクトリ（既定: $PWD）
   --worktree-branch NAME   --cwd の repo から worktree を切り、その中で動かす
   --worktree-base NAME     worktree の元にするブランチ（--worktree-branch と使う）
   --allow-review           委譲先が自分の成果物を外部 CLI（codex）でレビューすることを許す
-                           （Agent / Workflow tool は外したまま）
+                           （Agent / Workflow tool は外したまま。claude だけ）
 
-  承認は bypassPermissions、Agent と Workflow の tool は外して起こす（再委譲の禁止）。
+  承認は bypassPermissions（codex では承認 never・sandbox なし）。
+  claude は Agent と Workflow の tool を外して起こす。codex は taskboard が tool の除外を
+  受け付けないので、再委譲の禁止はヘッダの指示だけで伝える。
   lead はこのスクリプトを呼んだ taskboard の会話。
 USAGE
 }
@@ -43,7 +47,7 @@ USAGE
 # 全ての終了はここを通す。$1=status $2=exit $3=reason(省略可)
 finalize() {
   FIN_STATUS="$1" FIN_CODE="$2" FIN_REASON="${3:-}" FIN_DETAIL="$DETAIL" \
-  FIN_ID="$CONVERSATION_ID" FIN_TASK_ID="$TASK_ID" FIN_MODEL="$MODEL" FIN_EFFORT="$EFFORT" \
+  FIN_ID="$CONVERSATION_ID" FIN_TASK_ID="$TASK_ID" FIN_ENGINE="$ENGINE" FIN_MODEL="$MODEL" FIN_EFFORT="$EFFORT" \
   FIN_TITLE="$TITLE" FIN_CWD="$CWD" FIN_SENT="$WORK_TASK" \
   python3 -c '
 import json, os
@@ -56,6 +60,7 @@ print(json.dumps({
     "exit": int(os.environ["FIN_CODE"]),
     "conversation_id": orn(os.environ.get("FIN_ID")),
     "task_id": int(os.environ["FIN_TASK_ID"]) if os.environ.get("FIN_TASK_ID", "").isdigit() else None,
+    "engine": orn(os.environ.get("FIN_ENGINE")),
     "model": orn(os.environ.get("FIN_MODEL")),
     "effort": orn(os.environ.get("FIN_EFFORT")),
     "title": orn(os.environ.get("FIN_TITLE")),
@@ -78,6 +83,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --task)            TASK="${2:-}"; shift 2 ;;
     --task-id)         TASK_ID="${2:-}"; shift 2 ;;
+    --engine)          ENGINE="${2:-}"; shift 2 ;;
     --model)           MODEL="${2:-}"; shift 2 ;;
     --effort)          EFFORT="${2:-}"; shift 2 ;;
     --title)           TITLE="${2:-}"; shift 2 ;;
@@ -108,9 +114,19 @@ esac
 case "$TASK_ID" in
   ''|*[!0-9]*) finalize invalid_input 2 task_id_invalid ;;
 esac
-case "$MODEL" in
-  haiku|sonnet|opus|fable) ;;
-  *) finalize invalid_input 2 model_invalid ;;
+case "$ENGINE" in
+  claude)
+    case "$MODEL" in
+      haiku|sonnet|opus|fable) ;;
+      *) finalize invalid_input 2 model_invalid ;;
+    esac
+    ;;
+  codex)
+    [[ "$MODEL" =~ ^[A-Za-z0-9._-]+$ ]] || finalize invalid_input 2 model_invalid
+    # codex 自身の codex exec で自分の成果物をレビューすると、別ベンダーのレビューにならない
+    [ "$ALLOW_REVIEW" -eq 0 ] || finalize invalid_input 2 allow_review_claude_only
+    ;;
+  *) finalize invalid_input 2 engine_invalid ;;
 esac
 # 省くと taskboard と user settings の既定で起きるため、表で決めた値を毎回渡させる
 case "$EFFORT" in
@@ -133,7 +149,17 @@ WORK_TASK="$(mktemp "${TMPDIR:-/tmp}/taskboard-delegate.XXXXXX")" || finalize in
 
 ## 作業は自分で行う（さらに委譲しない）
 
+HEADER
+  if [ "$ENGINE" = codex ]; then
+    cat <<'HEADER'
+この委譲の中で、子エージェントや別のセッションを起こさないでください。codex の subagent（multi-agent）を使わず、taskboard の MCP の `session_start` も使わないでください。Bash から `taskboard-delegate.sh`・`herdr-delegate.sh`・`taskboard conversation start`・`herdr agent start`・`claude`・`codex` を起動して作業を分けることもしないでください。
+HEADER
+  else
+    cat <<'HEADER'
 この委譲の中で、子エージェントや別のセッションを起こさないでください。この会話では Agent tool と Workflow tool を外してあります。taskboard の MCP の `session_start` も使わないでください。Bash から `taskboard-delegate.sh`・`herdr-delegate.sh`・`taskboard conversation start`・`herdr agent start`・`claude`・`codex` を起動して作業を分けることもしないでください。
+HEADER
+  fi
+  cat <<'HEADER'
 
 子エージェントはセッションの使用量を lead・他の委譲先と分け合います。使用量の上限に当たると子エージェントは作業途中で失敗し、それまでに使った分が無駄になります。
 
@@ -174,6 +200,12 @@ PACE
 PACE
       ;;
   esac
+  # PR の前の確認（/self-review）を強制する hook は Claude Code にしか無い
+  if [ "$ENGINE" = codex ]; then
+    cat <<'PACE'
+- push と、PR の作成・更新はしないでください。commit までで止め、完了の報告にブランチ名を書いてください。lead が確認してから push と PR を行います
+PACE
+  fi
 
   cat <<'HEADER'
 
@@ -201,7 +233,7 @@ PACE
 
 - lead に届くのは最後の返事の 2,000 字までです。長い内容は成果物のファイルに書き、返事にはそのパスと要点を書いてください
 - `SendMessage`・`herdr agent prompt` では送らないでください。taskboard の知らせと別の道で届くと、lead に同じ連絡が 2 回届きます
-- 問い合わせに `AskUserQuestion` を使わないでください。返事に書けば、食い違いと選択肢と推奨を一度に lead に渡せます
+- 問い合わせに `AskUserQuestion`（codex では `request_user_input`）を使わないでください。返事に書けば、食い違いと選択肢と推奨を一度に lead に渡せます
 - lead の返答を待つためにターンを終えるときは、何を待っているかを返事に書いてください
 
 ## 完了したら
@@ -218,9 +250,11 @@ HEADER
 
 # --- 会話を起こす ---
 START_CMD=("$TASKBOARD" conversation start
-  --task "$TASK_ID" --cwd "$CWD" --model "$MODEL"
-  --permission-mode bypassPermissions --disallowed-tools Agent,Workflow
+  --engine "$ENGINE" --task "$TASK_ID" --cwd "$CWD" --model "$MODEL"
+  --permission-mode bypassPermissions
   --parent-from-env --notify)
+# taskboard は codex の会話への tool の除外を断るので、claude にだけ渡す
+[ "$ENGINE" = claude ] && START_CMD=("${START_CMD[@]}" --disallowed-tools Agent,Workflow)
 START_CMD=("${START_CMD[@]}" --effort "$EFFORT")
 [ -n "$TITLE" ] && START_CMD=("${START_CMD[@]}" --title "$TITLE")
 [ -n "$WORKTREE_BRANCH" ] && START_CMD=("${START_CMD[@]}" --worktree-branch "$WORKTREE_BRANCH")
