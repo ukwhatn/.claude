@@ -17,6 +17,10 @@
 | 自分の PR の gh pr update-branch / MCP update_pull_request_branch | 常に拒否（base の取り込みはローカルで行い、確認 A を通して push する） |
 | gh api での PR の作成・更新・レビュー依頼 | 常に拒否（gh pr を使う） |
 
+PR の操作と同じ呼び出しに展開（`$X`・`${X}`・`$(…)`・`$1`・バックティック）があれば、値を判定せずに拒否する。代入は制御構文・read・printf -v・eval・
+関数など書き方が多く、静的に値を決めると bash と違う値で照合して確認の無い操作を通すため。単引用符の中と
+バックスラッシュつきの `$` は字義どおりの文字として照合する。
+
 他人の PR（dependabot を含む）は対象外。対象か判断できないとき（gh の失敗・解析できないコマンド・hook の例外）は拒否する。
 通すと確認の飛んだ PR がそのまま出るため。subagent と dontAsk の会話も例外にしない。settings.json の onFailure: block で、
 hook のタイムアウトも拒否として扱う。
@@ -48,8 +52,18 @@ COMMAND_TIMEOUT = 8
 # 解析の前に素通しを決める。PR の操作を含まないコマンドで shlex や git を走らせないため
 MENTIONS = re.compile(r"\bgh\b[\s\S]*\b(pr|api)\b|\bgit\b[\s\S]*\bpush\b")
 # 解析できないコマンドのうち、これに当たるものだけを拒否する。PR の操作を書いただけの文（コミットメッセージ等）を通すため
-OPERATION = re.compile(r"\bgh\s+(\S+\s+)*?(pr\s+(create|edit|ready|update-branch)|api)\b|\bgit\b[^\n|;&]*\bpush\b")
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][\w.-]*)\1")
+# 語に分けられないコマンドのうち、これに当たるものを拒否する。PR の操作を書いただけの文（コミットメッセージ等）は通すが、
+# 引用符の中の空白などで下の OPERATION に当たらない操作も含めるよう、広く取る
+UNPARSABLE_OPERATION = re.compile(r"\bgh\s+(\S+\s+)*?(pr\s+(\S+\s+)*?(create|edit|ready|update-branch)|api)\b"
+                                  r"|\bgit\b[^\n|;&]*\bpush\b")
+# サブコマンドの位置の push・pr create などだけを見る（`git stash push`・`gh pr view | grep api` を含めない）。
+# 引用符の中の `&` などで漏れたものは、check_bash が語に分けた後にも同じ判定をする
+OPERATION = re.compile(
+    r"\bgh[\"']?(\s+-\S+(\s+[^\s|;&-]\S*)?)*\s+"
+    r"(pr(\s+(-R|--repo)\s+\S+|\s+-R\S+|\s+--repo=\S+)*\s+(create|edit|ready|update-branch)|api)\b"
+    r"|\bgit[\"']?(\s+(-C|-c|--git-dir|--work-tree|--namespace|--config-env)\s+\S+|\s+-\S+)*\s+push\b")
+# `<<<`（here-string）は本文の行を持たないので外す。外さないと 2 つ目の `<` から `<< 語` と読み、後続の行を本文として落とす
+HEREDOC = re.compile(r"(?<!<)<<-?(?!<)\s*(['\"]?)([A-Za-z_][\w.-]*)\1")
 OPERATORS = {"&&", "||", ";", "|", "&", "(", ")", ";;", "|&"}
 # push しても PR の head にならないブランチ。ここへの push で gh を呼ばない（~/.claude の main への直コミットなど）
 TRUNK_BRANCHES = {"main", "master", "develop"}
@@ -287,44 +301,29 @@ def without_heredoc_bodies(command: str) -> str:
     return "\n".join(kept)
 
 
-PLACEHOLDER = re.compile("\x01([ud])([A-Za-z_][A-Za-z0-9_]*)\x01")
-ASSIGNMENT = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)(\+?=)(.*)", re.DOTALL)
-ASSIGNMENT_PREFIXES = {"export", "declare", "local", "readonly", "typeset"}
-BLOCK_OPENERS = {"if", "while", "until", "for", "case"}
-BLOCK_CLOSERS = {"fi", "done", "esac"}
 WORD_BOUNDARY = " \t\n;&|()"
+# `$` の後にこれが続けば展開（変数・`${…}`・`$(…)`・位置パラメータ・特殊パラメータ）
+EXPANSION_START = re.compile(r"[A-Za-z_{(0-9@*#?$!-]")
 
 
-def preprocess(command: str) -> str:
-    """引用符の外のコメントとリダイレクトを外し、変数の参照を印に置き換える。
+def preprocess(command: str, expansions: list[str] | None = None) -> str:
+    """引用符の外のコメントとリダイレクトを外す。expansions を渡すと、値の決まらない展開を集める。
 
     - `#` がコメントになるのは引用符の外で語の先頭にあるときだけ（shlex は語の途中も外す）
     - `2>&1`・`>file`・`>>"a b"`・`&>/dev/null` は操作の引数ではないので外す。引用符の中の `>` は残す
-    - `$NAME`・`${NAME}` は \x01u/dNAME\x01 の印にし（u は引用符の外、d は二重引用符の中）、segment ごとに
-      同じ呼び出しの前の代入で解決する。単引用符の中とバックスラッシュつきの `$` は字義どおりに残す
+    - 展開は、引用符の外と二重引用符の中の `$X`・`${…}`・`$(…)`・`$1` とバックティック。単引用符の中と
+      バックスラッシュつきの `$` は字義どおりの文字なので数えない。shlex は引用符を落とすので、区別できるのはここだけ
     """
     kept: list[str] = []
     quote, index, length = "", 0, len(command)
+    found = expansions if expansions is not None else []
 
     def at_word_start() -> bool:
         return not kept or kept[-1][-1] in WORD_BOUNDARY
 
-    def variable(kind: str) -> bool:
-        nonlocal index
-        if index + 1 < length and command[index + 1] == "{":
-            end = command.find("}", index + 2)
-            name = command[index + 2:end] if end > 0 else ""
-            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
-                kept.append(f"\x01{kind}{name}\x01")
-                index = end + 1
-                return True
-            return False
-        match = re.match(r"[A-Za-z_][A-Za-z0-9_]*", command[index + 1:])
-        if not match:
-            return False
-        kept.append(f"\x01{kind}{match.group(0)}\x01")
-        index += 1 + match.end()
-        return True
+    def note_expansion() -> None:
+        if command[index] == "`" or EXPANSION_START.match(command, index + 1):
+            found.append(command[index:index + 12].split("\n")[0])
 
     while index < length:
         char = command[index]
@@ -341,8 +340,8 @@ def preprocess(command: str) -> str:
         if quote == '"':
             if char == '"':
                 quote = ""
-            elif char == "$" and variable("d"):
-                continue
+            elif char in "$`":
+                note_expansion()
             kept.append(char)
             index += 1
             continue
@@ -352,8 +351,8 @@ def preprocess(command: str) -> str:
             while index < length and command[index] != "\n":
                 index += 1
             continue
-        elif char == "$" and variable("u"):
-            continue
+        elif char in "$`":
+            note_expansion()
         elif char in "<>" or (char == "&" and index + 1 < length and command[index + 1] == ">"):
             start = len(kept)
             while start > 0 and kept[start - 1].isdigit():
@@ -378,7 +377,10 @@ def preprocess(command: str) -> str:
 
 
 def segments(command: str) -> list[tuple[str, list[str]]]:
-    """コマンドを演算子で区切り、(直前の演算子, 語の並び) の一覧にする。先頭の演算子は空文字。"""
+    """コマンドを演算子で区切り、(直前の演算子, 語の並び) の一覧にする。
+
+    直前の演算子は、前の語の並びとの間にあった演算子を空白でつないだもの（`(` の後の改行は `( ;`）。先頭は空文字。
+    """
     command = preprocess(without_heredoc_bodies(command).replace("\\\n", " "))
     lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|()")
     lexer.whitespace_split = True
@@ -386,7 +388,7 @@ def segments(command: str) -> list[tuple[str, list[str]]]:
     try:
         tokens = list(lexer)
     except ValueError as error:
-        if not OPERATION.search(command):
+        if not UNPARSABLE_OPERATION.search(command):
             return []
         raise Unresolved(f"コマンドを解析できない（{error}）。PR の操作は単独のコマンドで実行する") from error
     result: list[tuple[str, list[str]]] = []
@@ -395,7 +397,9 @@ def segments(command: str) -> list[tuple[str, list[str]]]:
         if token in OPERATORS:
             if current:
                 result.append((operator, current))
-            operator, current = token, []
+                operator, current = token, []
+            else:
+                operator = f"{operator} {token}".strip()
         else:
             current.append(token)
     if current:
@@ -403,57 +407,18 @@ def segments(command: str) -> list[tuple[str, list[str]]]:
     return result
 
 
-class Variables:
-    """同じ呼び出しの前の、単独の代入（`X=v;`・`export X=v;`）で決まった値。None は値を決められない変数。"""
+def is_pr_operation(normalized: list[str]) -> bool:
+    """normalize_gh・normalize_git の後の語の並びが、この hook の判定する操作か。"""
+    if normalized[0] == "gh":
+        return normalized[1:2] == ["api"] or (
+            normalized[1:2] == ["pr"] and normalized[2:3] in (["create"], ["edit"], ["ready"], ["update-branch"]))
+    return normalized[1:2] == ["push"]
 
-    def __init__(self) -> None:
-        self.values: dict[str, str | None] = {}
 
-    def lookup(self, name: str) -> str:
-        if name in self.values:
-            value = self.values[name]
-        else:
-            value = os.environ.get(name)
-        if value is None:
-            raise Unresolved(f"変数 `${name}` の値を判定の時点で決められない（同じ呼び出しの前の単独の代入だけを見る。"
-                             "条件つきの代入・+=・コマンド置換・前置きの代入は使わない）。実際の値を書く")
-        return value
-
-    def expand(self, word: str) -> str:
-        return PLACEHOLDER.sub(lambda match: self.lookup(match.group(2)), word)
-
-    def resolve(self, words: list[str]) -> list[str]:
-        """印を値にする。引用符の外の変数だけの語は、シェルと同じく空白で語に分かれる。"""
-        resolved: list[str] = []
-        for word in words:
-            whole = PLACEHOLDER.fullmatch(word)
-            if whole and whole.group(1) == "u":
-                resolved.extend(self.lookup(whole.group(2)).split())
-            else:
-                resolved.append(self.expand(word))
-        return resolved
-
-    def assign(self, words: list[str], reliable: bool) -> bool:
-        """代入だけの segment なら値を取り込んで True。実行されないことがある代入は値を決められないものにする。"""
-        targets = words[1:] if words and words[0] in ASSIGNMENT_PREFIXES else words
-        matches = [ASSIGNMENT.fullmatch(word) for word in targets]
-        if not targets or not all(matches):
-            return False
-        before = dict(self.values)
-        snapshot = Variables()
-        snapshot.values = before
-        for match in matches:
-            name, operator, rhs = match.groups()
-            value: str | None
-            if not reliable or operator == "+=" or "`" in rhs or "$(" in rhs:
-                value = None
-            else:
-                try:
-                    value = snapshot.expand(rhs)
-                except Unresolved:
-                    value = None
-            self.values[name] = value
-        return True
+def expansion_reason(expansion: str) -> str:
+    return (f"PR の操作と同じ呼び出しに、値の決まらない展開 `{expansion}` がある。hook は変数・コマンド置換の値を判定しない"
+            "（代入の書き方が多く、bash と同じ値を静的には決められない）。値（パス・タイトル・番号・ブランチ）をそのまま書くか、"
+            "展開を使うコマンドを別の呼び出しに分ける")
 
 
 def is_record_call(words: list[str]) -> bool:
@@ -551,10 +516,22 @@ def normalize_gh(words: list[str]) -> tuple[list[str], str | None]:
     while rest and rest[0].startswith("-"):
         if rest[0] in {"-R", "--repo"} and len(rest) > 1:
             repo, rest = rest[1], rest[2:]
+        elif rest[0].startswith("-R") and len(rest[0]) > 2:
+            repo, rest = rest[0][2:], rest[1:]
         elif rest[0].startswith("--repo="):
             repo, rest = rest[0].split("=", 1)[1], rest[1:]
         else:
             rest = rest[1:]
+    # `gh pr -R o/r ready 7` のように、pr とサブコマンドの間に置いた -R・--repo も取り出す
+    while rest[:1] == ["pr"] and len(rest) > 1 and (rest[1] in {"-R", "--repo"} or rest[1].startswith(("--repo=", "-R"))):
+        if rest[1].startswith("--repo="):
+            repo, rest = rest[1].split("=", 1)[1], ["pr", *rest[2:]]
+        elif rest[1].startswith("-R") and len(rest[1]) > 2:
+            repo, rest = rest[1][2:], ["pr", *rest[2:]]
+        elif len(rest) > 2:
+            repo, rest = rest[2], ["pr", *rest[3:]]
+        else:
+            break
     return ["gh", *rest], repo
 
 
@@ -645,7 +622,7 @@ def check_gh_api(words: list[str], cwd: str) -> str | None:
     return None
 
 
-GIT_GLOBAL_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
+GIT_GLOBAL_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
 GIT_PUSH_VALUE_OPTIONS = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
 
 
@@ -721,15 +698,19 @@ def check_git_push(words: list[str], cwd: str, head_moved: bool) -> str | None:
 def check_bash(command: str, cwd: str) -> str | None:
     if not MENTIONS.search(command):
         return None
+    # 語に分けた後の位置（サブコマンド・オプション・cd）で展開を判定すると、shlex の分け方と bash の食い違いで漏れる。
+    # コマンド全体（heredoc の本文とコメントを除く）に PR の操作と展開が両方あれば、分ける前に拒否する
+    expansions: list[str] = []
+    if OPERATION.search(preprocess(without_heredoc_bodies(command).replace("\\\n", " "), expansions)) and expansions:
+        raise Unresolved(expansion_reason(expansions[0]))
     head_moved = pushed = recorded = False
-    variables, depth = Variables(), 0
-    for operator, words in segments(command):
-        if words[0] in BLOCK_OPENERS:
-            depth += 1
-        elif words[0] in BLOCK_CLOSERS:
-            depth = max(0, depth - 1)
-        if variables.assign(words, reliable=operator in {"", ";"} and depth == 0):
-            continue
+    # 作業ディレクトリを決めてよい cd は、コマンドの先頭にあり、直後が `&&` か `;` のもの（`cd wt && git push`）だけにする。
+    # ほかの位置の cd（subshell の中・`||` の後・条件の `&&` の右辺）は実行されるとは限らず、演算子の並びからは決められない
+    cwd_unsure = after_leading_cd = False
+    for position, (operator, words) in enumerate(segments(command)):
+        if after_leading_cd and not set(operator.split()) <= {"&&", ";"}:
+            cwd_unsure = True
+        after_leading_cd = False
         words = strip_prefix(words)
         if not words:
             continue
@@ -738,10 +719,22 @@ def check_bash(command: str, cwd: str) -> str | None:
             continue
         if words[0] not in {"cd", "gh", "git"}:
             continue
-        words = variables.resolve(words)
-        if words[0] == "cd" and len(words) >= 2:
-            cwd = str((Path(cwd) / Path(words[1]).expanduser()).resolve())
+        if words[0] == "cd":
+            targets = [word for word in words[1:] if word not in {"--", "-P", "-L", "-e", "-@"}]
+            if position == 0 and not set(operator.split()) - {";"} and targets:
+                cwd = str((Path(cwd) / Path(targets[0]).expanduser()).resolve())
+                after_leading_cd = True
+            else:
+                cwd_unsure = True
             continue
+        normalized = normalize_gh(words)[0] if words[0] == "gh" else normalize_git(words, cwd)[0]
+        names = normalized[1:3] if normalized[1:2] == ["pr"] else normalized[1:2]
+        if expansions and (is_pr_operation(normalized) or any("$" in name or "`" in name for name in names)):
+            # 上の OPERATION に当たらなかった操作（操作の名前が展開の `gh pr "$A" 7`・引用符の中の `&` など）もここで止める
+            raise Unresolved(expansion_reason(expansions[0]))
+        if cwd_unsure and is_pr_operation(normalized):
+            raise Unresolved("コマンドの先頭以外の cd（subshell の中・`||` の後・条件の後・2 つ目の cd）の後は、作業ディレクトリを"
+                             "判定できない。`cd <パス> && <PR の操作>` の形にするか、別の呼び出しに分ける")
         reason = None
         if words[0] == "gh":
             words, global_repo = normalize_gh(words)
