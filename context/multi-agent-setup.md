@@ -65,6 +65,12 @@ url = "https://mcp.context7.com/mcp"
 http_headers = { CONTEXT7_API_KEY = "ctx7sk-..." }
 ```
 
+公開しない語の検査を登録する。語の一覧 `~/.claude/local/private-terms.txt` は git 管理外なので、先に設定済みのPCから写す（一覧が無いと登録も commit も拒否する。git 2.54 以上）:
+
+```bash
+python3 ~/.claude/bin/check-private-terms.py --install
+```
+
 `CLAUDE.local.md`（マシン固有の実値: Chrome deviceIdマッピング、PATの置き場所等）はgit管理外なので手動で用意する。
 
 ディスクの自動棚卸しを使うPCでは `bin/disk-inventory-setup.sh` でLaunchAgentを登録する。対象のリポジトリ・ビルド成果物の起点は `~/.config/disk-inventory/config.sh`（git管理外。無ければ雛形が置かれる）に書き、登録前に `bin/disk-inventory.sh`（dry-run）の報告で消える対象を確認する。
