@@ -89,7 +89,7 @@ gh pr view <n> --json headRefOid,baseRefName,title,body,isDraft,statusCheckRollu
 <!-- publish:omit -->
 ## 通過の記録
 
-A は A3・A4 で残した候補への対応が済み、A1・A2・A5 の指摘が0件になったら、B は確認 B の指摘が0件になったら記録する。hook（`hooks/pr-gate.py`）は、同じリポジトリ・head・base・タイトル・本文の記録があるときだけ、PR の作成・push・本文の更新（A）と、Ready・レビュー依頼（B）を通す。
+A は A3・A4 で残した候補への対応が済み、A1・A2・A5 の指摘が0件になったら、B は確認 B の指摘が0件になったら記録する。hook（`hooks/pr-gate.py`）は、PR の作成・push・本文の更新（A）と、Ready・レビュー依頼（B）のうち、同じリポジトリ・head・base・タイトル・本文の記録が無いと確定できるものを拒否する。変数やコマンド置換で対象を決められない操作は通すので、hook が通したことは確認が済んだ根拠にならない。
 
 ```bash
 # A: 本文のファイルとタイトルで記録する（worktree の中で実行する）

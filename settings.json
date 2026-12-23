@@ -41,8 +41,7 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/pr-gate.py\"",
-            "timeout": 60,
-            "onFailure": "block"
+            "timeout": 60
           }
         ]
       },

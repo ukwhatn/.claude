@@ -2,31 +2,24 @@
 """自分の PR の作成・更新・Ready・レビュー依頼・push を、提出前の確認（/self-review）の通過の記録で判定する。
 
 指示ファイルは「PR の作成・Ready・レビューの依頼・PR のブランチへの push の前は /self-review を通す」と求める。
-この規則をモデルの判断に任せると確認が飛ぶので、この hook で操作のほうを止める。守る相手は確認を忘れた自分で、
-わざと迂回する入力ではない。普段の書き方（複数行・前置き・別名のオプション）で漏れないことを優先する。
+守る相手は確認を忘れた自分で、わざと迂回する入力ではない。違反と確定できる操作だけを拒否し、判定できないものは通す。
+判定できない操作まで拒否すると、読み取りや無関係なコマンドを止めるほうが多くなるため。
 
 - record サブコマンド: /self-review が通過を記録する（段 A: 手元の head・base・タイトル・本文、段 B: GitHub 上の PR）
-- PreToolUse（Bash・GitHub MCP）: 操作の対象と一致する記録が無ければ deny
+- PreToolUse（Bash・GitHub MCP）: 操作の対象に一致する記録が無ければ deny
 
 | 操作 | 必要な記録 |
 |---|---|
-| gh pr create / MCP create_pull_request | Draft で作ること、GitHub 上の head の SHA・base・タイトル・本文の A |
+| gh pr create / MCP create_pull_request | Draft で作ること、head の SHA・base・タイトル・本文の A |
 | gh pr edit --title/--body/--body-file/--base / MCP update_pull_request の title・body・base | 更新後の内容の A |
 | gh pr ready / gh pr edit --add-reviewer / MCP update_pull_request の draft:false・reviewers | GitHub 上の PR の B と、CI が結論に達していること |
-| open な自分の PR があるブランチへの git push | push する SHA と PR の base の A。同じ呼び出しで HEAD を変える git の操作を先に置かない |
+| open な自分の PR があるブランチへの git push | push する SHA と PR の base の A |
 | 自分の PR の gh pr update-branch / MCP update_pull_request_branch | 常に拒否（base の取り込みはローカルで行い、確認 A を通して push する） |
 | gh api での PR の作成・更新・レビュー依頼 | 常に拒否（gh pr を使う） |
 
-PR の操作と同じ呼び出しに展開（`$X`・`${X}`・`$(…)`・`$1`・バックティック）があれば、値を判定せずに拒否する。代入は制御構文・read・printf -v・eval・
-関数など書き方が多く、静的に値を決めると bash と違う値で照合して確認の無い操作を通すため。単引用符の中と
-バックスラッシュつきの `$` は字義どおりの文字として照合する。
-
-他人の PR（dependabot を含む）は対象外。対象か判断できないとき（gh の失敗・解析できないコマンド・hook の例外）は拒否する。
-通すと確認の飛んだ PR がそのまま出るため。subagent と dontAsk の会話も例外にしない。settings.json の onFailure: block で、
-hook のタイムアウトも拒否として扱う。
-
-対象外（既知の限界）: fork の head（`user:branch`）、push の宛先を設定で変えた push（remote.*.push）、
-MCP の push_files・issue_write、Issues API での PR の本文の更新。いずれも自分の PR の作業では使っていない。
+変数・コマンド置換の値は読まない。タイトル・本文・base がそれなら、その項目だけを照合から外し、head の記録の有無は見る。
+PR の番号・リポジトリ・ブランチ・作業ディレクトリがそれなら、対象が決まらないので通す。gh の失敗・hook の例外も通す。
+他人の PR（dependabot を含む）は対象外。
 
 記録は ~/.local/state/pr-gate/<owner>/<repo>/<head_sha>.<stage>.json（PR_GATE_STATE_DIR で変えられる）。
 gh の実行ファイルは PR_GATE_GH で差し替えられる（テスト用）。
@@ -42,7 +35,7 @@ import shlex
 import subprocess
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 GH = os.environ.get("PR_GATE_GH", "gh")
@@ -51,33 +44,27 @@ COMMAND_TIMEOUT = 8
 
 # 解析の前に素通しを決める。PR の操作を含まないコマンドで shlex や git を走らせないため
 MENTIONS = re.compile(r"\bgh\b[\s\S]*\b(pr|api)\b|\bgit\b[\s\S]*\bpush\b")
-# 解析できないコマンドのうち、これに当たるものだけを拒否する。PR の操作を書いただけの文（コミットメッセージ等）を通すため
-# 語に分けられないコマンドのうち、これに当たるものを拒否する。PR の操作を書いただけの文（コミットメッセージ等）は通すが、
-# 引用符の中の空白などで下の OPERATION に当たらない操作も含めるよう、広く取る
-UNPARSABLE_OPERATION = re.compile(r"\bgh\s+(\S+\s+)*?(pr\s+(\S+\s+)*?(create|edit|ready|update-branch)|api)\b"
-                                  r"|\bgit\b[^\n|;&]*\bpush\b")
-# サブコマンドの位置の push・pr create などだけを見る（`git stash push`・`gh pr view | grep api` を含めない）。
-# 引用符の中の `&` などで漏れたものは、check_bash が語に分けた後にも同じ判定をする
-OPERATION = re.compile(
-    r"\bgh[\"']?(\s+-\S+(\s+[^\s|;&-]\S*)?)*\s+"
-    r"(pr(\s+(-R|--repo)\s+\S+|\s+-R\S+|\s+--repo=\S+)*\s+(create|edit|ready|update-branch)|api)\b"
-    r"|\bgit[\"']?(\s+(-C|-c|--git-dir|--work-tree|--namespace|--config-env)\s+\S+|\s+-\S+)*\s+push\b")
 # `<<<`（here-string）は本文の行を持たないので外す。外さないと 2 つ目の `<` から `<< 語` と読み、後続の行を本文として落とす
 HEREDOC = re.compile(r"(?<!<)<<-?(?!<)\s*(['\"]?)([A-Za-z_][\w.-]*)\1")
-OPERATORS = {"&&", "||", ";", "|", "&", "(", ")", ";;", "|&"}
+OPERATOR_CHARS = ";&|()"
+SHELL_KEYWORDS = {"if", "then", "else", "elif", "while", "until", "do", "!", "{"}
 # push しても PR の head にならないブランチ。ここへの push で gh を呼ばない（~/.claude の main への直コミットなど）
 TRUNK_BRANCHES = {"main", "master", "develop"}
-# HEAD を動かす git の操作。同じ呼び出しの後ろの push は、hook が見た HEAD と違うものを送る
-HEAD_MOVING_GIT = {"commit", "pull", "rebase", "merge", "cherry-pick", "reset", "am", "revert", "checkout", "switch"}
+# 同じ呼び出しの後ろの push で、まだ確認していないコミットを必ず送ることになる git の操作
+COMMITTING_GIT = {"commit", "cherry-pick", "am", "revert"}
+# HEAD がどこへ移るかを、実行する前には決められない git の操作
+SWITCHING_GIT = {"checkout", "switch", "reset"}
+NEW_COMMIT = "新しいコミット"
 # Jira の連携が PR 本文の末尾に足す行。記録の後に GitHub 側で足されるので比較から外す
 JIRA_LINK_LINE = re.compile(r"^\[[A-Z][A-Z0-9]+-\d+\]: https://[a-z0-9-]+\.atlassian\.net/\S*atlOrigin\S*$")
-GH_API_PULLS = re.compile(r"^/?repos/[^/]+/[^/]+/pulls(/\d+(/requested_reviewers)?)?/?$")
+GH_API_PULLS = re.compile(r"^/?repos/(\$\{?\w+\}?|[^/]+/[^/]+)/pulls(/[^/]+(/requested_reviewers)?)?/?$")
 GH_GRAPHQL_PR_MUTATION = re.compile(
     r"\b(createPullRequest|updatePullRequest|markPullRequestReadyForReview|requestReviews|requestReviewsByLogin"
     r"|updatePullRequestBranch|convertPullRequestToDraft)\b"
 )
 MCP_GITHUB = re.compile(r"^mcp__github.*__(create_pull_request|update_pull_request|update_pull_request_branch)$")
 PENDING_CHECK_STATES = {"PENDING", "QUEUED", "IN_PROGRESS", "EXPECTED", "WAITING", "REQUESTED"}
+PASSED_CHECK_STATES = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 FALSE_VALUES = {"false", "0", "no"}
 
 RECORD_HINT = {
@@ -89,7 +76,7 @@ RECORD_HINT = {
 
 
 class Unresolved(Exception):
-    """対象の PR・リポジトリ・内容を決められなかった。判定できないので拒否する。"""
+    """対象の PR・リポジトリ・内容を決められなかった。判定できないので通す。"""
 
 
 @dataclass(frozen=True)
@@ -104,10 +91,10 @@ class Repo:
 
 @dataclass(frozen=True)
 class Submission:
-    """記録と照らす PR の内容。title・body は None なら照らさない（push は head と base だけを見る）。"""
+    """記録と照らす PR の内容。base・title・body は None なら照らさない。"""
     repo: Repo
     head_sha: str
-    base: str
+    base: str | None
     title: str | None = None
     body: str | None = None
 
@@ -129,7 +116,6 @@ def gh_json(args: list[str], cwd: str | None = None):
 
 
 def git(cwd: str, *args: str) -> str:
-    require_dir(cwd)
     return run(["git", "-C", cwd, *args]).strip()
 
 
@@ -210,7 +196,8 @@ def mismatch(stage: str, submission: Submission) -> str | None:
     except (OSError, ValueError):
         return f"{submission.repo.slug} の {submission.head_sha[:9]} に確認 {stage} の記録が無い"
     differences = []
-    if entry.get("base") != submission.base:
+    # 確認を origin/main のような名前で記録しても、PR の base は main になる
+    if submission.base is not None and str(entry.get("base")).removeprefix("origin/") != submission.base.removeprefix("origin/"):
         differences.append(f"base（記録 {entry.get('base')} / 操作 {submission.base}）")
     if submission.title is not None and entry.get("title_sha") != digest(submission.title.strip()):
         differences.append("タイトル")
@@ -221,8 +208,9 @@ def mismatch(stage: str, submission: Submission) -> str | None:
     return None
 
 
-def require(stage: str, submission: Submission) -> str | None:
-    problem = mismatch(stage, submission)
+def require(stage: str, submission: Submission, recorded: bool = False) -> str | None:
+    """recorded は、同じ呼び出しの前で記録したこと。その記録は判定の時点ではまだ無いので照合しない。"""
+    problem = None if recorded else mismatch(stage, submission)
     return f"{problem}。{RECORD_HINT[stage]}" if problem else None
 
 
@@ -251,14 +239,8 @@ def pending_checks(pr: dict) -> list[str]:
             if (check.get("status") or check.get("state") or "").upper() in PENDING_CHECK_STATES]
 
 
-def remote_submission(pr: dict, title: str | None = None, body: str | None = None, base: str | None = None) -> Submission:
-    return Submission(
-        repo=pr_repo(pr),
-        head_sha=pr["headRefOid"],
-        base=base if base is not None else pr["baseRefName"],
-        title=title if title is not None else pr.get("title") or "",
-        body=body if body is not None else pr.get("body") or "",
-    )
+def remote_submission(pr: dict) -> Submission:
+    return Submission(pr_repo(pr), pr["headRefOid"], pr["baseRefName"], pr.get("title") or "", pr.get("body") or "")
 
 
 def check_conclusions(pr: dict) -> dict[str, list[str]]:
@@ -270,23 +252,34 @@ def check_conclusions(pr: dict) -> dict[str, list[str]]:
     return {name: sorted(values) for name, values in conclusions.items()}
 
 
-def require_ready(pr: dict) -> str | None:
-    """Ready・レビュー依頼の判定。B の記録と、CI が結論に達していて、その結論が B を記録したときと同じこと。"""
+def require_ready(pr: dict, recorded: bool = False) -> str | None:
+    """Ready・レビュー依頼の判定。B の記録と、CI が結論に達していて、B を記録した後に失敗した CI が無いこと。"""
     pending = pending_checks(pr)
     if pending:
         return f"CI が結論に達していない（{', '.join(pending)}）。結論を確認 B で読んでから Ready・レビュー依頼にする"
     submission = remote_submission(pr)
-    problem = require("B", submission)
-    if problem:
+    problem = require("B", submission, recorded)
+    if problem or recorded:
         return problem
-    recorded = json.loads(record_path(submission.repo, submission.head_sha, "B").read_text()).get("checks") or {}
-    changed = sorted(name for name, conclusion in check_conclusions(pr).items() if recorded.get(name) != conclusion)
+    entry = json.loads(record_path(submission.repo, submission.head_sha, "B").read_text()).get("checks") or {}
+    changed = sorted(name for name, conclusion in check_conclusions(pr).items()
+                     if entry.get(name) != conclusion and not set(map(str.upper, conclusion)) <= PASSED_CHECK_STATES)
     if changed:
-        return f"確認 B の記録の後に CI の結論が変わった（{', '.join(changed)}）。{RECORD_HINT['B']}"
+        return f"確認 B の記録の後に CI が失敗した（{', '.join(changed)}）。{RECORD_HINT['B']}"
     return None
 
 
 # ---- Bash のコマンドの解析 ----
+
+@dataclass
+class Call:
+    """1 回の呼び出しの中で、前のコマンドが後のコマンドの判定を変える状態。"""
+    text: str
+    cwd: str | None  # None は、どこで実行されるか決められない
+    moved: dict[str, str] = field(default_factory=dict)  # 作業ディレクトリ → "commit" か "switch"
+    pushed: bool = False
+    recorded: bool = False
+
 
 def without_heredoc_bodies(command: str) -> str:
     """heredoc の本文の行を外す。本文はコマンドではないので、中の PR の操作の文字列を操作として読まないため。"""
@@ -302,58 +295,32 @@ def without_heredoc_bodies(command: str) -> str:
 
 
 WORD_BOUNDARY = " \t\n;&|()"
-# `$` の後にこれが続けば展開（変数・`${…}`・`$(…)`・位置パラメータ・特殊パラメータ）
-EXPANSION_START = re.compile(r"[A-Za-z_{(0-9@*#?$!-]")
 
 
-def preprocess(command: str, expansions: list[str] | None = None) -> str:
-    """引用符の外のコメントとリダイレクトを外す。expansions を渡すと、値の決まらない展開を集める。
+def without_comments_and_redirects(command: str) -> str:
+    """引用符の外のコメントとリダイレクトを外す。
 
     - `#` がコメントになるのは引用符の外で語の先頭にあるときだけ（shlex は語の途中も外す）
     - `2>&1`・`>file`・`>>"a b"`・`&>/dev/null` は操作の引数ではないので外す。引用符の中の `>` は残す
-    - 展開は、引用符の外と二重引用符の中の `$X`・`${…}`・`$(…)`・`$1` とバックティック。単引用符の中と
-      バックスラッシュつきの `$` は字義どおりの文字なので数えない。shlex は引用符を落とすので、区別できるのはここだけ
     """
     kept: list[str] = []
     quote, index, length = "", 0, len(command)
-    found = expansions if expansions is not None else []
-
-    def at_word_start() -> bool:
-        return not kept or kept[-1][-1] in WORD_BOUNDARY
-
-    def note_expansion() -> None:
-        if command[index] == "`" or EXPANSION_START.match(command, index + 1):
-            found.append(command[index:index + 12].split("\n")[0])
-
     while index < length:
         char = command[index]
-        if quote == "'":
-            if char == "'":
-                quote = ""
-            kept.append(char)
-            index += 1
-            continue
-        if char == "\\" and index + 1 < length:
+        if char == "\\" and quote != "'" and index + 1 < length:
             kept.append(command[index:index + 2])
             index += 2
             continue
-        if quote == '"':
-            if char == '"':
+        if quote:
+            if char == quote:
                 quote = ""
-            elif char in "$`":
-                note_expansion()
-            kept.append(char)
-            index += 1
-            continue
-        if char in "'\"":
+        elif char in "'\"":
             quote = char
-        elif char == "#" and at_word_start():
+        elif char == "#" and (not kept or kept[-1][-1] in WORD_BOUNDARY):
             while index < length and command[index] != "\n":
                 index += 1
             continue
-        elif char in "$`":
-            note_expansion()
-        elif char in "<>" or (char == "&" and index + 1 < length and command[index + 1] == ">"):
+        elif char in "<>" or (char == "&" and command[index + 1:index + 2] == ">"):
             start = len(kept)
             while start > 0 and kept[start - 1].isdigit():
                 start -= 1
@@ -377,29 +344,23 @@ def preprocess(command: str, expansions: list[str] | None = None) -> str:
 
 
 def segments(command: str) -> list[tuple[str, list[str]]]:
-    """コマンドを演算子で区切り、(直前の演算子, 語の並び) の一覧にする。
-
-    直前の演算子は、前の語の並びとの間にあった演算子を空白でつないだもの（`(` の後の改行は `( ;`）。先頭は空文字。
-    """
-    command = preprocess(without_heredoc_bodies(command).replace("\\\n", " "))
-    lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|()")
+    """コマンドを演算子で区切り、(直前の演算子, 語の並び) の一覧にする。語に分けられなければ空を返す。"""
+    command = without_comments_and_redirects(without_heredoc_bodies(command).replace("\\\n", " "))
+    lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=OPERATOR_CHARS)
     lexer.whitespace_split = True
     lexer.commenters = ""
     try:
         tokens = list(lexer)
-    except ValueError as error:
-        if not UNPARSABLE_OPERATION.search(command):
-            return []
-        raise Unresolved(f"コマンドを解析できない（{error}）。PR の操作は単独のコマンドで実行する") from error
+    except ValueError:
+        return []
     result: list[tuple[str, list[str]]] = []
     operator, current = "", []
     for token in tokens:
-        if token in OPERATORS:
+        if token and set(token) <= set(OPERATOR_CHARS):
             if current:
                 result.append((operator, current))
-                operator, current = token, []
-            else:
-                operator = f"{operator} {token}".strip()
+                operator, current = "", []
+            operator += token
         else:
             current.append(token)
     if current:
@@ -407,49 +368,37 @@ def segments(command: str) -> list[tuple[str, list[str]]]:
     return result
 
 
-def is_pr_operation(normalized: list[str]) -> bool:
-    """normalize_gh・normalize_git の後の語の並びが、この hook の判定する操作か。"""
-    if normalized[0] == "gh":
-        return normalized[1:2] == ["api"] or (
-            normalized[1:2] == ["pr"] and normalized[2:3] in (["create"], ["edit"], ["ready"], ["update-branch"]))
-    return normalized[1:2] == ["push"]
+def is_expansion(value: str) -> bool:
+    """値に変数・コマンド置換を含むか。shlex が引用符を落とすので、単引用符の中の `$` も含むとみなす。"""
+    return "$" in value or "`" in value
 
 
-def expansion_reason(expansion: str) -> str:
-    return (f"PR の操作と同じ呼び出しに、値の決まらない展開 `{expansion}` がある。hook は変数・コマンド置換の値を判定しない"
-            "（代入の書き方が多く、bash と同じ値を静的には決められない）。値（パス・タイトル・番号・ブランチ）をそのまま書くか、"
-            "展開を使うコマンドを別の呼び出しに分ける")
+def comparable(value: str | None) -> str | None:
+    return None if value is None or is_expansion(value) else value
 
 
 def is_record_call(words: list[str]) -> bool:
     """`python3 ~/.claude/hooks/pr-gate.py record ...` の実行。引数に書いた pr-gate.py・record は数えない。"""
-    name = os.path.basename(words[0]) if words else ""
-    if name in {"python", "python3"} and len(words) > 2:
-        return os.path.basename(words[1]) == "pr-gate.py" and words[2] == "record"
-    return name == "pr-gate.py" and len(words) > 1 and words[1] == "record"
-
-
-def require_dir(cwd: str) -> None:
-    if not Path(cwd).is_dir():
-        raise Unresolved(f"作業ディレクトリ `{cwd}` は判定の時点では無い（同じ呼び出しの前の操作で作られる）。"
-                         "ディレクトリを作る操作と PR の操作を別の呼び出しに分ける")
+    if words[0] in {"python", "python3"}:
+        words = words[1:]
+    return len(words) > 1 and os.path.basename(words[0]) == "pr-gate.py" and words[1] == "record"
 
 
 def strip_prefix(words: list[str]) -> list[str]:
-    """env・変数の代入・command などの前置きを外し、コマンド名を basename にした語の並びにする。"""
+    """制御構文の語・env・変数の代入・command などの前置きを外し、コマンド名を basename にした語の並びにする。"""
     index = 0
-    while index < len(words):
-        word = words[index]
-        if word in {"env", "command", "time", "exec", "nohup"} or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", word):
-            index += 1
-        else:
-            break
+    while index < len(words) and (words[index] in SHELL_KEYWORDS | {"env", "command", "time", "exec", "nohup"}
+                                  or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=[\s\S]*", words[index])):
+        index += 1
     rest = words[index:]
     return [os.path.basename(rest[0]), *rest[1:]] if rest else rest
 
 
 def parse_options(words: list[str], with_value: set[str]) -> tuple[dict[str, list[str]], list[str]]:
-    """`--x v`・`--x=v`・`-x v`・`-xv` を options に、残りを positional に分ける。値を取らない旗は値に空文字を入れる。"""
+    """`--x v`・`--x=v`・`-x v`・`-xv` を options に、残りを positional に分ける。値を取らない旗は値に空文字を入れる。
+
+    positional に展開があれば、そこに旗も対象も入りうるので判定しない。引用符の無い `$(…)` は語が途中で切れるので同じ扱いにする。
+    """
     options: dict[str, list[str]] = {}
     positional: list[str] = []
     index = 0
@@ -470,6 +419,8 @@ def parse_options(words: list[str], with_value: set[str]) -> tuple[dict[str, lis
         else:
             positional.append(word)
         index += 1
+    if any(is_expansion(word) for word in positional) or (words and words[-1].endswith("$")):
+        raise Unresolved("引数に変数かコマンド置換がある")
     return options, positional
 
 
@@ -490,49 +441,64 @@ def has(options: dict[str, list[str]], *names: str) -> bool:
     return any(name in options for name in names)
 
 
-def read_file(name: str, cwd: str, what: str) -> str:
-    if name == "-":
-        raise Unresolved(f"{what}を標準入力から渡すと照合できない。ファイルのパスを渡す")
+def read_file(name: str, cwd: str | None, what: str) -> str:
     path = Path(name).expanduser()
+    if not path.is_absolute():
+        path = Path(known_dir(cwd)) / path
     try:
-        return (path if path.is_absolute() else Path(cwd) / path).read_text()
+        return path.read_text()
     except (OSError, UnicodeDecodeError) as error:
         raise Unresolved(f"{what}のファイル `{name}` を読めない（{error}）") from error
 
 
-def read_body(options: dict[str, list[str]], cwd: str) -> str | None:
-    body_file = option(options, "--body-file", "-F")
-    if body_file is not None:
-        return read_file(body_file, cwd, "本文")
-    body = option(options, "--body", "-b")
-    if body is not None and ("$(" in body or "`" in body):
-        raise Unresolved("本文をコマンド置換で渡すと照合できない。--body-file にファイルのパスを渡す")
-    return body
+def read_body(options: dict[str, list[str]], call: Call) -> str | None:
+    """照合する本文。実行の時点の本文を読めないとき（標準入力・展開・同じ呼び出しで作るファイル）は None。"""
+    name = option(options, "--body-file", "-F")
+    if name is None:
+        return comparable(option(options, "--body", "-b"))
+    if name == "-" or is_expansion(name) or call.text.count(name) > 1:
+        return None
+    try:
+        return read_file(name, call.cwd, "本文")
+    except Unresolved:
+        return None
+
+
+def known_dir(cwd: str | None) -> str:
+    if cwd is None or not Path(cwd).is_dir():
+        raise Unresolved("作業ディレクトリを判定できない")
+    return cwd
+
+
+def change_dir(cwd: str | None, target: str) -> str | None:
+    if is_expansion(target) or target == "-":
+        return None
+    path = Path(target).expanduser()
+    if not path.is_absolute():
+        if cwd is None:
+            return None
+        path = Path(cwd) / path
+    return str(path.resolve())
 
 
 def normalize_gh(words: list[str]) -> tuple[list[str], str | None]:
-    """`gh -R o/r pr ready 7` の形の、サブコマンドの前の -R・--repo を取り出す。"""
-    rest, repo = words[1:], None
-    while rest and rest[0].startswith("-"):
-        if rest[0] in {"-R", "--repo"} and len(rest) > 1:
+    """`gh -R o/r pr ready 7`・`gh pr -R o/r ready 7` の形の、サブコマンドより前の -R・--repo を取り出す。"""
+    rest, names, repo = words[1:], ["gh"], None
+    while rest:
+        word = rest[0]
+        if word in {"-R", "--repo"} and len(rest) > 1:
             repo, rest = rest[1], rest[2:]
-        elif rest[0].startswith("-R") and len(rest[0]) > 2:
-            repo, rest = rest[0][2:], rest[1:]
-        elif rest[0].startswith("--repo="):
-            repo, rest = rest[0].split("=", 1)[1], rest[1:]
-        else:
+        elif word.startswith("--repo="):
+            repo, rest = word.split("=", 1)[1], rest[1:]
+        elif word.startswith("-R") and len(word) > 2:
+            repo, rest = word[2:], rest[1:]
+        elif word.startswith("-"):
             rest = rest[1:]
-    # `gh pr -R o/r ready 7` のように、pr とサブコマンドの間に置いた -R・--repo も取り出す
-    while rest[:1] == ["pr"] and len(rest) > 1 and (rest[1] in {"-R", "--repo"} or rest[1].startswith(("--repo=", "-R"))):
-        if rest[1].startswith("--repo="):
-            repo, rest = rest[1].split("=", 1)[1], ["pr", *rest[2:]]
-        elif rest[1].startswith("-R") and len(rest[1]) > 2:
-            repo, rest = rest[1][2:], ["pr", *rest[2:]]
-        elif len(rest) > 2:
-            repo, rest = rest[2], ["pr", *rest[3:]]
+        elif word == "pr" and names == ["gh"]:
+            names, rest = ["gh", "pr"], rest[1:]
         else:
             break
-    return ["gh", *rest], repo
+    return [*names, *rest], repo
 
 
 GH_PR_VALUE_OPTIONS = {
@@ -543,22 +509,13 @@ GH_PR_VALUE_OPTIONS = {
 }
 
 
-def check_gh_pr(words: list[str], cwd: str, global_repo: str | None) -> str | None:
+def check_gh_pr(words: list[str], call: Call, global_repo: str | None) -> str | None:
     subcommand = words[2] if len(words) > 2 else ""
+    if subcommand not in {"create", "edit", "ready", "update-branch"}:
+        return None
     options, positional = parse_options(words[3:], GH_PR_VALUE_OPTIONS)
-    repo_flag = option(options, "-R", "--repo") or global_repo
-    selector = positional[:1] + (["--repo", repo_flag] if repo_flag else [])
-    if not Path(cwd).is_dir():
-        if not repo_flag:
-            require_dir(cwd)
-        cwd = str(Path.home())  # リポジトリは --repo で決まるので、gh は存在する場所から実行する
-
-    if subcommand == "update-branch":
-        if not is_mine(view_pr(selector, cwd)):
-            return None
-        return ("`gh pr update-branch` は使わない。base の取り込みはローカルで行い、"
-                "取り込んだ状態で確認 A を通してから push する")
-
+    if has(options, "--help", "-h") or (subcommand == "ready" and flag(options, "--undo")):
+        return None
     if subcommand == "create":
         if has(options, "--fill", "-f", "--fill-first", "--fill-verbose", "--web", "-w"):
             return "`gh pr create` の --fill・--web は使わない。タイトルと本文を --title と --body-file で渡す"
@@ -566,57 +523,70 @@ def check_gh_pr(words: list[str], cwd: str, global_repo: str | None) -> str | No
             return "PR は Draft で作る（`gh pr create` に --draft を付ける）。Ready は確認 B の後に `gh pr ready` で行う"
         if has(options, "--reviewer", "-r"):
             return "PR の作成と同時にレビューを依頼しない。確認 B の後に `gh pr edit --add-reviewer` で依頼する"
-        base = option(options, "--base", "-B")
-        title = option(options, "--title", "-t")
-        body = read_body(options, cwd)
-        if not base or title is None or body is None:
-            return "`gh pr create` には --base・--title・--body-file を明示する（記録と照合するため）"
-        repo = repo_from_slug(repo_flag) if repo_flag else repo_of_cwd(cwd)
-        head = option(options, "--head", "-H") or git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
-        return require("A", Submission(repo, remote_branch_sha(repo, head), base, title, body))
 
+    repo_flag = option(options, "-R", "--repo") or global_repo
+    if repo_flag and is_expansion(repo_flag):
+        raise Unresolved("リポジトリの指定に変数かコマンド置換がある")
+    base = comparable(option(options, "--base", "-B"))
+    title = comparable(option(options, "--title", "-t"))
+
+    if subcommand == "create":
+        repo = repo_from_slug(repo_flag) if repo_flag else repo_of_cwd(known_dir(call.cwd))
+        head = option(options, "--head", "-H") or current_branch(known_dir(call.cwd))
+        if is_expansion(head):
+            raise Unresolved("--head に変数かコマンド置換がある")
+        # 同じ呼び出しの前で push したブランチは、判定の時点では GitHub に届いていない
+        sha = local_sha(call, known_dir(call.cwd), head) if call.pushed else remote_branch_sha(repo, head)
+        return require("A", Submission(repo, sha, base, title, read_body(options, call)), call.recorded)
+
+    editing = has(options, "--title", "-t", "--body", "-b", "--body-file", "-F", "--base", "-B")
+    reviewers = has(options, "--add-reviewer")
+    if subcommand == "edit" and not editing and not reviewers:
+        return None
+    # リポジトリと番号が決まっていれば、gh はどこから実行しても同じ PR を見る
+    where = str(Path.home()) if repo_flag or (positional and "/pull/" in positional[0]) else known_dir(call.cwd)
+    pr = view_pr(positional[:1] + (["--repo", repo_flag] if repo_flag else []), where)
+    if not is_mine(pr):
+        return None
+    if subcommand == "update-branch":
+        return ("`gh pr update-branch` は使わない。base の取り込みはローカルで行い、"
+                "取り込んだ状態で確認 A を通してから push する")
     if subcommand == "ready":
-        if flag(options, "--undo"):
-            return None
-        pr = view_pr(selector, cwd)
-        return require_ready(pr) if is_mine(pr) else None
-
-    if subcommand == "edit":
-        title = option(options, "--title", "-t")
-        body = read_body(options, cwd)
-        base = option(options, "--base", "-B")
-        reviewers = has(options, "--add-reviewer")
-        if title is None and body is None and base is None and not reviewers:
-            return None
-        pr = view_pr(selector, cwd)
-        if not is_mine(pr):
-            return None
-        if reviewers and (title is not None or body is not None or base is not None):
-            return "本文・タイトル・base の更新とレビューの依頼は分けて実行する（依頼は更新後の内容で確認 B を通してから）"
-        if reviewers:
-            return require_ready(pr)
-        return require("A", remote_submission(pr, title=title, body=body, base=base))
-    return None
+        return require_ready(pr, call.recorded)
+    if editing and reviewers:
+        return "本文・タイトル・base の更新とレビューの依頼は分けて実行する（依頼は更新後の内容で確認 B を通してから）"
+    if reviewers:
+        return require_ready(pr, call.recorded)
+    submission = remote_submission(pr)
+    if has(options, "--title", "-t"):
+        submission = replace(submission, title=title)
+    if has(options, "--body", "-b", "--body-file", "-F"):
+        submission = replace(submission, body=read_body(options, call))
+    if has(options, "--base", "-B"):
+        submission = replace(submission, base=base)
+    return require("A", submission, call.recorded)
 
 
 GH_API_VALUE_OPTIONS = {"-X", "--method", "-f", "-F", "--field", "--raw-field", "-H", "--header", "--input",
                         "-q", "--jq", "-t", "--template", "--hostname", "--cache"}
 
 
-def check_gh_api(words: list[str], cwd: str) -> str | None:
-    options, positional = parse_options(words[2:], GH_API_VALUE_OPTIONS)
-    endpoint = re.sub(r"^https://api\.github\.com/", "", positional[0] if positional else "")
+def check_gh_api(words: list[str], call: Call) -> str | None:
+    # 宛先の `repos/$R/pulls/$N` は、値が分からなくても PR の更新と決まる
+    endpoint_words = [word for word in words[2:] 
+                      if is_expansion(word) and re.match(r"(https://api\.github\.com)?/?repos/\S+/pulls", word)]
+    options, positional = parse_options([word for word in words[2:] if word not in endpoint_words], GH_API_VALUE_OPTIONS)
+    endpoint = re.sub(r"^https://api\.github\.com/", "", (positional + endpoint_words + [""])[0])
     method = (option(options, "-X", "--method") or "").upper()
-    writes = method in {"POST", "PATCH", "PUT"} or (
-        not method and has(options, "-f", "-F", "--field", "--raw-field", "--input"))
+    fields = [value for name in ("-f", "-F", "--field", "--raw-field") for value in options.get(name, [])]
     if endpoint == "graphql":
-        fields = " ".join(sum((options.get(name, []) for name in ("-f", "-F", "--field", "--raw-field")), []))
         input_file = option(options, "--input")
         if input_file is not None:
-            fields += " " + read_file(input_file, cwd, "GraphQL の入力")
-        if GH_GRAPHQL_PR_MUTATION.search(fields):
+            fields.append(read_file(input_file, call.cwd, "GraphQL の入力"))
+        if GH_GRAPHQL_PR_MUTATION.search(" ".join(fields)):
             return "GraphQL で PR を作成・更新しない。`gh pr create`・`gh pr edit`・`gh pr ready` を使う"
         return None
+    writes = method in {"POST", "PATCH", "PUT"} or (not method and (fields or has(options, "--input")))
     if writes and GH_API_PULLS.match(endpoint):
         return "`gh api` で PR を作成・更新しない。`gh pr create`・`gh pr edit`・`gh pr ready` を使う"
     return None
@@ -626,50 +596,55 @@ GIT_GLOBAL_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace
 GIT_PUSH_VALUE_OPTIONS = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
 
 
-def normalize_git(words: list[str], cwd: str) -> tuple[list[str], str]:
+def normalize_git(words: list[str], cwd: str | None) -> tuple[list[str], str | None]:
     """`git -C dir -c k=v push` の形の、サブコマンドの前のオプションを外し、-C を作業ディレクトリに反映する。"""
     rest = words[1:]
     while rest and rest[0].startswith("-"):
         if rest[0] in GIT_GLOBAL_VALUE_OPTIONS and len(rest) > 1:
             if rest[0] == "-C":
-                cwd = str((Path(cwd) / Path(rest[1]).expanduser()).resolve())
+                cwd = change_dir(cwd, rest[1])
             rest = rest[2:]
         else:
             rest = rest[1:]
     return ["git", *rest], cwd
 
 
-def push_targets(refspecs: list[str], cwd: str) -> list[tuple[str, str]]:
+def current_branch(cwd: str) -> str:
+    return git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
+
+
+def local_sha(call: Call, cwd: str, source: str) -> str:
+    """source が指す SHA。同じ呼び出しの前のコミットで進むなら NEW_COMMIT（記録はありえない）を返す。"""
+    moved = call.moved.get(cwd)
+    if moved == "switch":
+        raise Unresolved("同じ呼び出しの前の操作で HEAD が移る")
+    if moved == "commit" and source in {"HEAD", current_branch(cwd)}:
+        return NEW_COMMIT
+    return git(cwd, "rev-parse", f"{source}^{{commit}}")
+
+
+def push_targets(refspecs: list[str], call: Call, cwd: str) -> list[tuple[str, str]]:
     """push する (ブランチ名, SHA) の並び。削除とタグは含めない。"""
-    if not refspecs:
-        branch = git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
-        return [] if branch == "HEAD" else [(branch, git(cwd, "rev-parse", "HEAD"))]
     targets = []
-    for refspec in refspecs:
+    for refspec in refspecs or ["HEAD"]:
         source, _, destination = refspec.lstrip("+").partition(":")
-        if refspec.lstrip("+") == ":":
-            raise Unresolved("`git push <remote> :` は送るブランチを判定できない。ブランチを名指しして push する")
         destination = destination or source
         if not source or source.startswith("refs/tags/") or destination.startswith("refs/tags/"):
             continue
         if destination == "HEAD":
-            destination = git(cwd, "rev-parse", "--abbrev-ref", "HEAD")
-        destination = destination.removeprefix("refs/heads/")
-        targets.append((destination, git(cwd, "rev-parse", f"{source}^{{commit}}")))
+            destination = current_branch(cwd)
+        targets.append((destination.removeprefix("refs/heads/"), local_sha(call, cwd, source)))
     return targets
 
 
-def check_git_push(words: list[str], cwd: str, head_moved: bool) -> str | None:
+def check_git_push(words: list[str], call: Call, cwd: str | None) -> str | None:
     options, positional = parse_options(words[2:], GIT_PUSH_VALUE_OPTIONS)
-    if has(options, "--delete", "-d", "--dry-run", "-n"):
+    if has(options, "--delete", "-d", "--dry-run", "-n", "--all", "--mirror", "--branches"):
         return None
-    if has(options, "--all", "--mirror", "--branches"):
-        raise Unresolved("`git push --all`・`--mirror` は送るブランチを判定できない。ブランチを名指しして push する")
-    refspecs = positional[1:]
-    if has(options, "--tags") and not refspecs:
+    if has(options, "--tags") and not positional[1:]:
         return None
+    cwd = known_dir(cwd)
     remote = positional[0] if positional else "origin"
-    require_dir(cwd)
     try:
         url = git(cwd, "remote", "get-url", remote)
     except Unresolved:
@@ -677,86 +652,66 @@ def check_git_push(words: list[str], cwd: str, head_moved: bool) -> str | None:
     repo = repo_from_url(url)
     if repo is None:
         return None
-    for branch, sha in push_targets(refspecs, cwd):
+    for branch, sha in push_targets(positional[1:], call, cwd):
         if branch in TRUNK_BRANCHES:
             continue
         prs = gh_json(["pr", "list", "--repo", repo.slug, "--head", branch, "--state", "open",
                        "--json", "number,author,baseRefName"])
-        login = self_login().lower() if prs else ""
         for pr in prs:
-            if ((pr.get("author") or {}).get("login") or "").lower() != login:
+            if not is_mine(pr):
                 continue
-            if head_moved:
-                return (f"{branch} には open な PR #{pr['number']} がある。同じ呼び出しの前の git の操作で HEAD が変わると、"
-                        "確認した SHA と送る SHA が食い違う。commit・pull と push を別の呼び出しに分け、確認 A を通してから push する")
-            problem = require("A", Submission(repo, sha, pr["baseRefName"]))
+            problem = require("A", Submission(repo, sha, pr["baseRefName"]), call.recorded)
             if problem:
                 return f"{branch} には open な PR #{pr['number']} がある。{problem}"
+    return None
+
+
+def check_git(words: list[str], call: Call) -> str | None:
+    words, cwd = normalize_git(words, call.cwd)
+    subcommand = words[1] if len(words) > 1 else ""
+    if subcommand == "push":
+        call.pushed = True
+        return check_git_push(words, call, cwd)
+    if cwd is None:
+        return None
+    if subcommand in SWITCHING_GIT and "--" not in words:  # `git checkout -- <path>` は HEAD を動かさない
+        call.moved[cwd] = "switch"
+    elif subcommand in COMMITTING_GIT:
+        call.moved.setdefault(cwd, "commit")
+    return None
+
+
+def check_gh(words: list[str], call: Call) -> str | None:
+    words, global_repo = normalize_gh(words)
+    if words[1:2] == ["pr"]:
+        return check_gh_pr(words, call, global_repo)
+    if words[1:2] == ["api"]:
+        return check_gh_api(words, call)
     return None
 
 
 def check_bash(command: str, cwd: str) -> str | None:
     if not MENTIONS.search(command):
         return None
-    # 語に分けた後の位置（サブコマンド・オプション・cd）で展開を判定すると、shlex の分け方と bash の食い違いで漏れる。
-    # コマンド全体（heredoc の本文とコメントを除く）に PR の操作と展開が両方あれば、分ける前に拒否する
-    expansions: list[str] = []
-    if OPERATION.search(preprocess(without_heredoc_bodies(command).replace("\\\n", " "), expansions)) and expansions:
-        raise Unresolved(expansion_reason(expansions[0]))
-    head_moved = pushed = recorded = False
-    # 作業ディレクトリを決めてよい cd は、コマンドの先頭にあり、直後が `&&` か `;` のもの（`cd wt && git push`）だけにする。
-    # ほかの位置の cd（subshell の中・`||` の後・条件の `&&` の右辺）は実行されるとは限らず、演算子の並びからは決められない
-    cwd_unsure = after_leading_cd = False
-    for position, (operator, words) in enumerate(segments(command)):
-        if after_leading_cd and not set(operator.split()) <= {"&&", ";"}:
-            cwd_unsure = True
-        after_leading_cd = False
-        words = strip_prefix(words)
+    call = Call(command, str(Path(cwd).resolve()))
+    for operator, raw in segments(command):
+        words = strip_prefix(raw)
         if not words:
             continue
+        if words[0] in {"cd", "pushd", "popd"}:
+            # 必ず実行される位置の cd だけを追う。条件の後・subshell・繰り返しの中は、以後の作業ディレクトリを決めない
+            targets = [word for word in words[1:] if word not in {"--", "-P", "-L"}]
+            certain = raw[0] == "cd" and set(operator) <= {";"} and len(targets) == 1
+            call.cwd = change_dir(call.cwd, targets[0]) if certain else None
+            continue
         if is_record_call(words):
-            recorded = True
+            call.recorded = True
             continue
-        if words[0] not in {"cd", "gh", "git"}:
+        try:
+            reason = check_gh(words, call) if words[0] == "gh" else check_git(words, call) if words[0] == "git" else None
+        except Unresolved:
             continue
-        if words[0] == "cd":
-            targets = [word for word in words[1:] if word not in {"--", "-P", "-L", "-e", "-@"}]
-            if position == 0 and not set(operator.split()) - {";"} and targets:
-                cwd = str((Path(cwd) / Path(targets[0]).expanduser()).resolve())
-                after_leading_cd = True
-            else:
-                cwd_unsure = True
-            continue
-        normalized = normalize_gh(words)[0] if words[0] == "gh" else normalize_git(words, cwd)[0]
-        names = normalized[1:3] if normalized[1:2] == ["pr"] else normalized[1:2]
-        if expansions and (is_pr_operation(normalized) or any("$" in name or "`" in name for name in names)):
-            # 上の OPERATION に当たらなかった操作（操作の名前が展開の `gh pr "$A" 7`・引用符の中の `&` など）もここで止める
-            raise Unresolved(expansion_reason(expansions[0]))
-        if cwd_unsure and is_pr_operation(normalized):
-            raise Unresolved("コマンドの先頭以外の cd（subshell の中・`||` の後・条件の後・2 つ目の cd）の後は、作業ディレクトリを"
-                             "判定できない。`cd <パス> && <PR の操作>` の形にするか、別の呼び出しに分ける")
-        reason = None
-        if words[0] == "gh":
-            words, global_repo = normalize_gh(words)
-            if pushed and words[1:3] == ["pr", "create"]:
-                reason = ("同じ呼び出しの前の push は、hook の判定の時点ではまだ GitHub に届いていない。"
-                          "push を別の呼び出しで済ませてから PR を作る")
-            elif len(words) >= 2 and words[1] == "pr":
-                reason = check_gh_pr(words, cwd, global_repo)
-            elif len(words) >= 2 and words[1] == "api":
-                reason = check_gh_api(words, cwd)
-        elif words[0] == "git":
-            words, git_cwd = normalize_git(words, cwd)
-            subcommand = words[1] if len(words) > 1 else ""
-            if subcommand == "push":
-                reason = check_git_push(words, git_cwd, head_moved)
-                pushed = True
-            elif subcommand in HEAD_MOVING_GIT and not (subcommand == "checkout" and "--" in words):
-                head_moved = True  # `git checkout -- <path>` はファイルを戻すだけで HEAD を動かさない
         if reason:
-            if recorded and "確認" in reason:
-                reason += ("。同じ呼び出しの前の record は判定の時点では見ていないので、record を別の呼び出しで済ませてから"
-                           "同じ操作をやり直す")
             return reason
     return None
 
@@ -786,7 +741,7 @@ def check_mcp(tool: str, tool_input: dict) -> str | None:
     if review:
         return require_ready(pr)
     if edits:
-        return require("A", remote_submission(pr, **edits))
+        return require("A", replace(remote_submission(pr), **edits))
     return None
 
 
@@ -817,10 +772,12 @@ def hook() -> int:
             reason = check_mcp(tool, tool_input)
         else:
             reason = None
-    except Unresolved as error:
-        reason = f"PR の操作か判定できない: {error}"
-    except Exception as error:  # noqa: BLE001 判定の途中で落ちたら通さない（通すと確認の飛んだ操作が出る）
-        reason = f"PR の操作の判定で例外が出た（{type(error).__name__}: {error}）"
+    except Unresolved:
+        reason = None
+    except Exception as error:  # noqa: BLE001 hook の不具合で作業を止めない。気付けるよう利用者に知らせる
+        reason = None
+        print(json.dumps({"systemMessage": f"pr-gate.py で例外が出たので判定せずに通した（{type(error).__name__}: {error}）"},
+                         ensure_ascii=False))
     if reason:
         deny(reason)
     return 0

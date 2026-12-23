@@ -88,7 +88,7 @@ PR を作る前に、変更をローカルで実際に通す。lint・typecheck�
 
 ### 8. PR 作成
 
-本文はファイルに書き出して `--body-file` で渡す（heredoc だとバッククォートのエスケープが本文に混入することがある）。ブランチの push は、作成とは別の呼び出しで先に済ませる（hook が GitHub 上の head で照合するため）。
+本文はファイルに書き出して `--body-file` で渡す（heredoc だとバッククォートのエスケープが本文に混入することがある）。ブランチは先に push する。
 
 ```bash
 gh pr create --draft \
