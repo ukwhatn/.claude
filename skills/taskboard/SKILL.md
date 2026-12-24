@@ -1,6 +1,6 @@
 ---
 name: taskboard
-description: taskboard の運用や設定、タスク間の引き継ぎ、Slack 受付、監視などで MCP の説明を超える手順が必要なときに参照する。
+description: taskboard の運用や設定、タスク間の引き継ぎ、Slack 受付、監視などで MCP の説明を超える手順が必要なときに参照する。Taskboard アプリの見た目・画面・操作を自分向けに変えたい、拡張機能（mod）を作る・直すときにも使う。
 ---
 
 # Taskboard
@@ -103,6 +103,10 @@ description: taskboard の運用や設定、タスク間の引き継ぎ、Slack 
 - taskboard の指示・スキル・MCP の tool を変更して配布したら、`session_refresh` を呼ぶ。会話は停止せず、生成中の会話はターンの終わりに再接続する。会話の挙動を変える変更なら、何が変わり何をすればよいかを `note` に記載する（`note` は動いている会話全部の文脈に追加されるので、変更と無関係な依頼を記載しない）
 - 利用枠の上限で止まった会話には、taskboard が戻った時刻に再開の文を送る（`session_list` に予定の時刻が出る）。送らせないときは `session_stop`
 - 新しい定期起動は /scheduling-jobs スキルで中身を決めてから `schedule_create` で登録し、`task_id`・`new_task` で常設タスクに結ぶ（結ばないと各回のセッションはどのタスクにも結ばれない）
+
+## アプリの表示と操作を変える（拡張機能）
+
+「カードの見た目を変えたい」「画面やボタンを足したい」「完了したら〜してほしい」のように、Mac のアプリを自分向けに変える依頼は、アプリのソースを直さず、拡張機能（mod）で行う。始める前に `~/.claude/skills/taskboard/mods.md` を読む。
 
 ## Gotchas
 
